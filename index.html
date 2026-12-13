@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
+<meta http-equiv="Cache-Control" content="no-cache" />
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
@@ -181,6 +182,7 @@
           <div class="sub">Cuenta</div>
           <div id="userEmail" style="font-weight:700"></div>
           <div class="savestate" id="syncTxt" style="margin-top:4px"><span class="dot" id="saveDot"></span><span id="saveTxt">Sincronización en tiempo real activada</span></div>
+          <button class="btn secondary small hidden" id="btnRetrySave" type="button" style="margin-top:8px">Reintentar el guardado ahora</button>
         </div>
         <button class="btn secondary small" id="btnLogout" type="button">Cerrar sesión</button>
       </div>
@@ -344,6 +346,10 @@ var auth = null, db = null, fbLoadState = "idle"; /* idle | loading | ready | fa
 var activeTab = "resumen";
 var pendingWrites = 0;           /* escrituras a Firebase aún sin confirmar */
 var lastSavedAt = null;          /* fecha/hora del último guardado confirmado por el servidor */
+var pendingSince = null;         /* cuándo empezó la tanda actual de escrituras sin confirmar */
+var saveStuck = false;           /* la tanda lleva >15 s sin confirmación del servidor */
+var netCycled = false;           /* ya se reinició la red de Firestore en esta tanda */
+var stuckIv = null;              /* temporizador de vigilancia de la tanda */
 var suppressDocSnap = false;     /* evita que un eco antiguo pise un cambio local recién hecho */
 
 /* Configuración web del proyecto Firebase «sacred-acronym-bp497», la misma que usaba
@@ -575,32 +581,78 @@ function fillConfigForm(){
       fecha y hora del último guardado que el servidor ha confirmado, para
       que se vea de un vistazo si la app está guardando de verdad. Mientras
       una escritura está en curso pone «Guardando…» y, en cuanto Firestore
-      la confirma, pasa a la hora de ese guardado. */
+      la confirma, pasa a la hora de ese guardado.
+   5. El transporte va forzado a long polling (ver initFirebase) y una
+      vigilancia marca «sin confirmar» — con la hora del último guardado
+      real y un botón de reintento — si el servidor no confirma en 15 s,
+      en vez de dejar un «Guardando…» eterno. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
          d.toLocaleTimeString("es-ES", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
 }
 function setSaveState(){
-  var dot = $("saveDot"), txt = $("saveTxt");
+  var dot = $("saveDot"), txt = $("saveTxt"), retry = $("btnRetrySave");
   if(!dot || !txt) return;
+  if(retry) retry.classList.toggle("hidden", !(pendingWrites > 0 && saveStuck));
   if(preview){ dot.className = "dot wait"; txt.textContent = "Vista previa: no se guarda nada"; return; }
   if(!fbReady){ dot.className = "dot off"; txt.textContent = "Sin conexión con Firebase: los cambios se guardarán en cuanto conecte"; return; }
-  if(pendingWrites > 0){ dot.className = "dot wait"; txt.textContent = "Guardando…"; return; }
+  if(pendingWrites > 0){
+    dot.className = "dot wait";
+    txt.textContent = saveStuck
+      ? ("Sin confirmar por el servidor · Último guardado: " + (lastSavedAt ? fmtGuardado(lastSavedAt) : "todavía ninguno en esta sesión"))
+      : "Guardando…";
+    return;
+  }
   dot.className = "dot on";
   txt.textContent = lastSavedAt ? ("Guardado · " + fmtGuardado(lastSavedAt)) : "Todo guardado y sincronizado";
 }
+/* Vigilancia de la tanda de escrituras: si el servidor no confirma ninguna
+   en 15 segundos, el transporte de Firestore se ha quedado colgado (pasa en
+   navegadores internos y en visores de APK aunque haya conexión). Se marca
+   el estado como «sin confirmar» — enseñando la hora del último guardado
+   real — y se reinicia la red de Firestore una vez por tanda, lo que fuerza
+   un canal nuevo y reenvía solo lo pendiente. Si ni así se confirma, el
+   botón «Reintentar el guardado ahora» reenvía el estado completo. */
+function notePendingStart(){
+  if(pendingSince == null){ pendingSince = Date.now(); saveStuck = false; netCycled = false; }
+  if(stuckIv) return;
+  stuckIv = setInterval(function(){
+    if(pendingWrites <= 0){ clearInterval(stuckIv); stuckIv = null; return; }
+    if(pendingSince != null && Date.now() - pendingSince > 15000){
+      if(!saveStuck){ saveStuck = true; setSaveState(); }
+      if(!netCycled && db && db.disableNetwork && db.enableNetwork){
+        netCycled = true;
+        try{ db.disableNetwork().then(function(){ return db.enableNetwork(); }).catch(function(){}); }catch(e){}
+      }
+    }
+  }, 3000);
+}
+function notePendingEnd(){
+  if(pendingWrites > 0) return;
+  pendingSince = null; saveStuck = false;
+  if(stuckIv){ clearInterval(stuckIv); stuckIv = null; }
+}
 function trackWrite(p, errMsg){
-  pendingWrites++; setSaveState();
+  pendingWrites++; notePendingStart(); setSaveState();
   return Promise.resolve(p).then(function(){
     pendingWrites = Math.max(0, pendingWrites - 1);
     lastSavedAt = new Date();
+    notePendingEnd();
     setSaveState();
   }).catch(function(e){
     pendingWrites = Math.max(0, pendingWrites - 1);
+    notePendingEnd();
     setSaveState();
     toast(errMsg + ": " + e.message + " · El cambio sigue visible aquí; se reintentará al sincronizar.");
   });
+}
+/* Reenvía el estado completo (configuración, revisiones y todos los meses):
+   es idempotente y sirve para recuperar un guardado que se quedó colgado. */
+function resyncAll(){
+  if(preview || !uid || !fbReady) return;
+  saveMain();
+  state.months.forEach(function(m){ saveMonth(m); });
 }
 function whenReady(){
   if(fbReady && db) return Promise.resolve();
@@ -661,12 +713,12 @@ function subscribe(){
        esa confirmación y el indicador pasa a «Guardado · fecha, hora». Lo
        mismo vale para la primera sincronización al entrar: los datos están
        al día a esa hora. */
-    if(snap.metadata && !snap.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; setSaveState(); }
+    if(snap.metadata && !snap.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; notePendingEnd(); setSaveState(); }
     if(suppressDocSnap){ suppressDocSnap = false; return; }
     if(!snap.exists){
       if(!state.config){ state.config = defaultConfig(); }
       if(!state.revisions) state.revisions = [];
-      userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: Date.now() });
+      trackWrite(userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: Date.now() }), "Error al preparar tu cuenta");
       render(); setSaveState();
       return;
     }
@@ -679,7 +731,7 @@ function subscribe(){
     render(); setSaveState();
   }, function(e){ toast("Error de sincronización: " + e.message); });
   unsubMonths = userDoc().collection("meses").onSnapshot(function(qs){
-    if(qs.metadata && !qs.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; setSaveState(); }
+    if(qs.metadata && !qs.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; notePendingEnd(); setSaveState(); }
     if(pendingWrites > 0) return;
     var arr = [];
     qs.forEach(function(doc){ var d = doc.data(); d.mes = doc.id; arr.push(d); });
@@ -1049,20 +1101,22 @@ function initFirebase(){
     try{ auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){}
     try{ db = firebase.app().firestore(FIRESTORE_DB); }catch(e){ db = firebase.firestore(); }
     /* Transporte: por defecto Firestore usa WebChannel en streaming, que en
-       navegadores internos de apps (p. ej. el de Facebook/Meta, desde el que
-       se abrió la app cuando las escrituras se quedaban «pendientes» para
-       siempre) suele quedarse colgado: la escritura nunca recibe la
-       confirmación del servidor aunque haya conexión. Con la detección
-       automática de long polling, Firestore cambia solo al transporte que
-       sí atraviesa esos navegadores y las escrituras se confirman al
-       instante. Debe fijarse antes de cualquier otro uso de Firestore. */
-    try{ db.settings({ experimentalAutoDetectLongPolling: true }); }catch(e){}
+       navegadores internos de apps y en los visores web de los APK (tanto el
+       de Facebook/Meta como el generado con webintoapp lo han demostrado) se
+       queda colgado: la escritura sale, pero la confirmación del servidor
+       nunca vuelve, y el indicador se quedaba en «Guardando…» para siempre
+       aunque hubiera conexión. La detección automática de long polling no
+       bastó, porque no siempre detecta ese cuelgue. Por eso se FUERZA el
+       long polling: usa peticiones HTTPS normales, que atraviesan cualquier
+       visor, y las escrituras se confirman al momento. Debe fijarse antes
+       de cualquier otro uso de Firestore. */
+    try{ db.settings({ experimentalForceLongPolling: true }); }catch(e){}
     /* Persistencia sin conexión: los datos guardados quedan en el dispositivo
        aunque se cierre la app y se sincronizan al volver la conexión. */
     if(db && db.enablePersistence){
       try{
-        var pp = db.enablePersistence({ synchronizeTabs: true });
-        if(pp && pp.catch) pp.catch(function(){ /* otro dispositivo/pestaña ya la tiene activa */ });
+        var pp = db.enablePersistence();
+        if(pp && pp.catch) pp.catch(function(){ /* sin persistencia local en este visor: se sigue guardando por red */ });
       }catch(e){}
     }
     fbReady = true;
@@ -1178,6 +1232,15 @@ $("importFile").addEventListener("change", function(ev){
   rd.readAsText(f);
 });
 $("btnRetryFb").addEventListener("click", function(){ bootFirebase(); });
+$("btnRetrySave").addEventListener("click", function(){
+  /* Primero se reinicia el transporte por si el canal sigue colgado, y
+     después se reenvía el estado completo. */
+  if(db && db.disableNetwork && db.enableNetwork){
+    db.disableNetwork().then(function(){ return db.enableNetwork(); }).then(function(){ resyncAll(); }).catch(function(){ resyncAll(); });
+  } else resyncAll();
+  toast("Reintentando el guardado de todos los datos…");
+});
+window.addEventListener("online", function(){ if(pendingWrites > 0) resyncAll(); });
 
 bootFirebase();
 checkContext();
