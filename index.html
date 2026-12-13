@@ -32,6 +32,13 @@
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
+  /* La página NUNCA se desplaza en horizontal: «clip» recorta cualquier
+     desbordamiento sin crear un contenedor de scroll (así el sticky de la
+     cabecera sigue funcionando) y la ventana no puede quedar desplazada
+     a un lado, que era lo que cortaba todo el contenido por la izquierda
+     en el móvil. El scroll lateral vive solo dentro de sus carriles:
+     la fila de pestañas y las tablas. */
+  html,body{overflow-x:clip}
   body{margin:0;background:var(--bg);color:var(--ink);
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     font-size:16px;line-height:1.45}
@@ -47,19 +54,20 @@
   .dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:none}
   .dot.on{background:var(--accent2)}.dot.off{background:var(--bad)}.dot.wait{background:#f59e0b}
   /* ===== Pestañas en cabecera ===== */
-  /* La fila de pestañas es su propio carril con scroll lateral: las
-     pestañas no se encogen ni se parten en dos líneas, se deslizan
-     dentro de la cabecera y nunca ensanchan la página. En pantallas
-     anchas, donde caben todas, se reparten como antes. */
+  /* Las pestañas son iconos con su nombre corto debajo, repartidos a
+     partes iguales en el ancho de la cabecera: las cinco caben siempre
+     en la pantalla del móvil, sin scroll lateral y sin que nada pueda
+     empujar la página a un lado (con los nombres completos en una fila
+     desplazable, la cabecera se salía de la imagen y toda la vista se
+     veía descuadrada). El nombre completo va en el aria-label. */
   .tabbar{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line);
-    max-width:100vw}
-  .tabbar nav{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;
-    -webkit-overflow-scrolling:touch;scrollbar-width:none;overscroll-behavior-x:contain;
-    padding:0 max(16px, calc((100vw - 800px)/2 + 16px))}
-  .tabbar nav::-webkit-scrollbar{display:none}
-  .tabbtn{flex:0 0 auto;white-space:nowrap;background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);
-    font-size:.98rem;font-weight:700;padding:13px 10px 10px;cursor:pointer;min-height:48px;border-radius:0}
-  @media (min-width:900px){.tabbtn{flex:1}}
+    width:100%;max-width:100%}
+  .tabbar nav{display:flex;gap:2px;width:100%;max-width:800px;margin:0 auto;padding:0 8px}
+  .tabbtn{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);
+    font-size:.68rem;font-weight:700;line-height:1;padding:8px 2px 6px;cursor:pointer;min-height:52px;border-radius:0;white-space:nowrap}
+  .tabbtn svg{width:22px;height:22px;flex:none}
+  @media (max-width:360px){.tabbtn{font-size:.6rem}.tabbtn svg{width:20px;height:20px}}
   .tabbtn:hover{color:var(--ink)}
   .tabbtn[aria-selected="true"]{color:var(--accent2);border-bottom-color:var(--accent)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
@@ -147,11 +155,11 @@
 </header>
 <div class="tabbar hidden" id="tabbar">
   <nav role="tablist" aria-label="Secciones de la app">
-    <button class="tabbtn" role="tab" id="tab-resumen" aria-selected="true" data-tab="resumen" type="button">Datos importantes</button>
-    <button class="tabbtn" role="tab" id="tab-meses" aria-selected="false" data-tab="meses" type="button">Meses</button>
-    <button class="tabbtn" role="tab" id="tab-revisiones" aria-selected="false" data-tab="revisiones" type="button">Revisiones</button>
-    <button class="tabbtn" role="tab" id="tab-adelantos" aria-selected="false" data-tab="adelantos" type="button">Adelantos</button>
-    <button class="tabbtn" role="tab" id="tab-configuracion" aria-selected="false" data-tab="configuracion" type="button">Configuración</button>
+    <button class="tabbtn" role="tab" id="tab-resumen" aria-selected="true" data-tab="resumen" type="button" aria-label="Datos importantes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M7 21v-6"/><path d="M12 21V7"/><path d="M17 21v-9"/></svg><span>Datos</span></button>
+    <button class="tabbtn" role="tab" id="tab-meses" aria-selected="false" data-tab="meses" type="button" aria-label="Meses"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg><span>Meses</span></button>
+    <button class="tabbtn" role="tab" id="tab-revisiones" aria-selected="false" data-tab="revisiones" type="button" aria-label="Revisiones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-2-1.4L14 21l-2-1.4L10 21l-2-1.4L6 21z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg><span>Revisiones</span></button>
+    <button class="tabbtn" role="tab" id="tab-adelantos" aria-selected="false" data-tab="adelantos" type="button" aria-label="Adelantos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01"/><path d="M18 12h.01"/></svg><span>Adelantos</span></button>
+    <button class="tabbtn" role="tab" id="tab-configuracion" aria-selected="false" data-tab="configuracion" type="button" aria-label="Configuración"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h9"/><path d="M17 8h3"/><circle cx="15" cy="8" r="2"/><path d="M4 16h3"/><path d="M11 16h9"/><circle cx="9" cy="16" r="2"/></svg><span>Ajustes</span></button>
   </nav>
 </div>
 <main>
@@ -198,6 +206,7 @@
           <div id="userEmail" style="font-weight:700"></div>
           <div class="savestate" id="syncTxt" style="margin-top:4px"><span class="dot" id="saveDot"></span><span id="saveTxt">Sincronización en tiempo real activada</span></div>
           <button class="btn secondary small hidden" id="btnRetrySave" type="button" style="margin-top:8px">Reintentar el guardado ahora</button>
+          <button class="btn secondary small" id="btnReloadData" type="button" style="margin-top:8px">Recargar datos desde Firebase</button>
         </div>
         <button class="btn secondary small" id="btnLogout" type="button">Cerrar sesión</button>
       </div>
@@ -585,9 +594,11 @@ function switchTab(name){
     $("panel-" + t).classList.toggle("hidden", t !== name);
     var b = $("tab-" + t); if(b) b.setAttribute("aria-selected", t === name ? "true" : "false");
   });
-  /* En móvil la cabecera se desliza lateralmente: deja visible la pestaña activa. */
-  var act = $("tab-" + name);
-  if(act && act.scrollIntoView) act.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+  /* Las pestañas son iconos repartidos en el ancho de la cabecera:
+     caben siempre a la vista, así que al cambiar de pestaña no hay que
+     desplazar nada en horizontal (el scrollIntoView de la versión con
+     nombres completos desplazaba también la ventana en los visores de
+     APK y toda la página quedaba descuadrada). */
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 document.querySelectorAll(".tabbtn").forEach(function(b){
@@ -706,7 +717,14 @@ function renderAdvances(c){
 function renderMonths(c){
   var cfg = state.config || defaultConfig();
   var wrap = $("monthsWrap");
-  if(!c.rows.length){ wrap.innerHTML = '<p class="sub" style="margin-top:14px">Todavía no hay meses. Añade el primero con el botón «Añadir mes».</p>'; return; }
+  if(!c.rows.length){
+    if(uid && !preview && !monthsLoaded){
+      wrap.innerHTML = '<p class="sub" style="margin-top:14px">Cargando los meses desde Firebase… Si la lista tarda, la app lo reintenta sola cada pocos segundos; también puedes pulsar «Recargar datos desde Firebase» en la pestaña Datos.</p>';
+    } else {
+      wrap.innerHTML = '<p class="sub" style="margin-top:14px">Todavía no hay meses. Añade el primero con el botón «Añadir mes».</p>';
+    }
+    return;
+  }
   var socio = esc(cfg.socio || "la otra persona");
   var anyManual = c.rows.some(function(r){ return r.hipManual && r.derivedHip != null && Math.abs(r.hipoteca - r.derivedHip) >= 0.005; });
   var rows = c.rows.slice().reverse().map(function(r){
@@ -1258,57 +1276,73 @@ function importRemote(s){
 }
 /* ============ Carga inicial desde el servidor ============
    Al entrar con una cuenta, los datos se leen del SERVIDOR de forma
-   explícita, por dos canales en paralelo (gana el primero que concluya):
-   la API REST con fetch y el get del SDK con source:"server". No se usa
-   la primera foto de los listeners porque en un dispositivo nuevo esa
-   foto sale de la caché local vacía y «no hay nada», aunque el servidor
-   tenga la hipoteca entera (ver la regla 9 de la sección de persistencia).
-   Cada canal devuelve: un objeto {config, revisions, months} si el
-   documento existe, {missing:true} si el SERVIDOR confirma que no existe
-   (cuenta nueva de verdad), o null si no pudo concluir (red, timeout…). */
+   explícita, por dos canales en paralelo: la API REST con fetch y el
+   get del SDK con source:"server". No se usa la primera foto de los
+   listeners porque en un dispositivo nuevo esa foto sale de la caché
+   local vacía y «no hay nada», aunque el servidor tenga la hipoteca
+   entera (ver la regla 9 de la sección de persistencia).
+   Cada canal devuelve { main, months } POR SEPARADO: «main» es
+   { missing:true }, { config, revisions, adelantos } o undefined si ese
+   canal no pudo concluir sobre el documento; «months» es la lista de
+   meses o undefined si no pudo concluir sobre ella. Van por separado
+   porque antes el primer canal que terminaba lo decidía TODO: si
+   ganaba la lectura REST con el documento bien pero la lista de meses
+   fallida (months a null), el resultado del otro canal se descartaba
+   entero y los meses no se cargaban nunca en esa sesión — la pestaña
+   Meses salía vacía y las cifras, calculadas sin meses, no cuadraban —
+   aunque los meses estuvieran en el servidor. Ahora cada parte la
+   resuelve el primer canal que concluye SOBRE ESA PARTE, y si la lista
+   de meses no llega en la carga inicial, la app la sigue reintentando
+   sola (scheduleMonthsRetry) hasta conseguirla. */
 function loadViaRest(){
   if(!uid || typeof fetch !== "function") return Promise.resolve(null);
   var mainP = restFetch("/users/" + encodeURIComponent(uid));
   var monthsP = restFetch("/users/" + encodeURIComponent(uid) + "/meses?pageSize=400");
   return Promise.all([mainP, monthsP]).then(function(rs){
     var main = rs[0], monthsRes = rs[1];
-    if(main === undefined) return null;
-    if(main === null) return { missing: true };
-    var fields = restFields(main);
-    var months = null;
+    var out = { main: undefined, months: undefined };
+    if(main !== undefined){
+      if(main === null) out.main = { missing: true };
+      else { var fields = restFields(main); out.main = { config: fields.config || {}, revisions: fields.revisions || [], adelantos: fields.adelantos || [] }; }
+    }
     if(monthsRes !== undefined && monthsRes !== null){
-      months = [];
+      var months = [];
       (monthsRes.documents || []).forEach(function(doc){
         var parts = String(doc.name || "").split("/");
         var d = restFields(doc); d.mes = parts[parts.length - 1]; months.push(d);
       });
+      out.months = months;
     }
-    return { config: fields.config || {}, revisions: fields.revisions || [], adelantos: fields.adelantos || [], months: months };
+    if(out.main === undefined && out.months === undefined) return null;
+    return out;
   }).catch(function(){ return null; });
 }
 function loadViaSdk(){
   if(!db || !uid) return Promise.resolve(null);
-  return withTimeout(userDoc().get({ source: "server" }), 10000).then(function(snap){
-    if(!snap) return null;
+  var mainP = withTimeout(userDoc().get({ source: "server" }), 10000).then(function(snap){
+    if(!snap) return undefined;
     if(!snap.exists) return { missing: true };
     var d = snap.data() || {};
-    var base = { config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [], months: null };
-    return withTimeout(userDoc().collection("meses").get({ source: "server" }), 10000).then(function(qs){
-      if(qs){
-        var arr = [];
-        qs.forEach(function(doc){ var dd = doc.data(); dd.mes = doc.id; arr.push(dd); });
-        base.months = arr;
-      }
-      return base;
-    }).catch(function(){ return base; });
-  }).catch(function(){ return null; });
+    return { config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [] };
+  }).catch(function(){ return undefined; });
+  var monthsP = withTimeout(userDoc().collection("meses").get({ source: "server" }), 10000).then(function(qs){
+    if(!qs) return undefined;
+    var arr = [];
+    qs.forEach(function(doc){ var dd = doc.data(); dd.mes = doc.id; arr.push(dd); });
+    return arr;
+  }).catch(function(){ return undefined; });
+  return Promise.all([mainP, monthsP]).then(function(rs){
+    if(rs[0] === undefined && rs[1] === undefined) return null;
+    return { main: rs[0], months: rs[1] };
+  });
 }
-/* Aplica el resultado de una lectura del servidor al estado. Solo crea el
-   documento inicial (cuenta nueva) si allowCreate y el servidor confirmó
-   que no existe; una lectura sin conclusión no toca nada. */
-function applyLoadedData(res, allowCreate){
-  if(!res) return false;
-  if(res.missing){
+/* Aplica al estado el documento principal de una lectura del servidor.
+   Solo crea el documento inicial (cuenta nueva) si allowCreate y el
+   servidor confirmó que no existe; una lectura sin conclusión no toca
+   nada. Devuelve true si la parte principal quedó resuelta. */
+function applyMainData(main, allowCreate){
+  if(!main) return false;
+  if(main.missing){
     if(!allowCreate) return false;
     if(!state.config) state.config = defaultConfig();
     if(!state.revisions) state.revisions = [];
@@ -1318,39 +1352,88 @@ function applyLoadedData(res, allowCreate){
     saveMain();
     return true;
   }
-  state.config = Object.assign(defaultConfig(), res.config || {});
-  state.revisions = res.revisions || [];
-  state.adelantos = res.adelantos || [];
-  if(res.months){ state.months = res.months; monthsLoaded = true; }
+  state.config = Object.assign(defaultConfig(), main.config || {});
+  state.revisions = main.revisions || [];
+  state.adelantos = main.adelantos || [];
   docLoaded = true;
+  render(); setSaveState();
+  return true;
+}
+/* Aplica al estado la lista de meses de una lectura del servidor. */
+function applyMonthsData(list){
+  if(!list) return false;
+  state.months = list;
+  monthsLoaded = true;
   render(); setSaveState();
   return true;
 }
 function loadInitialData(){
   setSaveState();
-  var settled = false;
+  var mainSettled = false, monthsSettled = false, resolveInit = null;
+  initialLoadPromise = new Promise(function(res){ resolveInit = res; });
+  function maybeDone(){
+    if(mainSettled && monthsSettled && resolveInit){ var r = resolveInit; resolveInit = null; r(); }
+  }
+  /* Documento y meses se resuelven POR SEPARADO: el primer canal que
+     concluye sobre cada parte manda en esa parte, y el otro canal aún
+     puede aportar la parte que falte. */
   function apply(res){
-    if(settled || !res) return;
-    if(applyLoadedData(res, true)) settled = true;
+    if(!res) return;
+    if(!mainSettled && res.main !== undefined && applyMainData(res.main, true)) mainSettled = true;
+    if(!monthsSettled && res.months !== undefined && applyMonthsData(res.months)) monthsSettled = true;
+    maybeDone();
   }
   var jobs = [loadViaRest(), loadViaSdk()].map(function(p){
     return Promise.resolve(p).then(apply, function(){});
   });
-  initialLoadPromise = Promise.all(jobs).then(function(){
+  Promise.all(jobs).then(function(){
     initialLoadDone = true;
+    if(resolveInit){ var r = resolveInit; resolveInit = null; r(); }
     setSaveState();
+    scheduleMonthsRetry();
   });
   return initialLoadPromise;
+}
+/* Pide solo la lista de meses a los dos canales y aplica la primera que
+   concluya. Sin «force», solo rellena una lista aún vacía: nunca pisa
+   meses ya cargados. Con escrituras sin confirmar no toca nada. */
+function loadMonthsOnly(force){
+  var done = false;
+  function apply(res){
+    if(done || !res || res.months === undefined) return;
+    if(pendingWrites > 0) return;
+    if(!force && (monthsLoaded || (state.months && state.months.length))){ done = true; return; }
+    done = true;
+    applyMonthsData(res.months);
+  }
+  loadViaRest().then(apply, function(){});
+  loadViaSdk().then(apply, function(){});
+}
+/* Si la carga inicial no consiguió la lista de meses, se reintenta sola
+   cada pocos segundos hasta conseguirla: los meses están en el servidor
+   y tienen que aparecer sin reimportar nada ni reiniciar la app. */
+var monthsRetryTimer = null, monthsRetryCount = 0;
+function scheduleMonthsRetry(){
+  if(monthsRetryTimer) return;
+  monthsRetryCount = 0;
+  monthsRetryTimer = setInterval(function(){
+    if(!uid || preview){ clearInterval(monthsRetryTimer); monthsRetryTimer = null; return; }
+    if(monthsLoaded || (state.months && state.months.length)){ clearInterval(monthsRetryTimer); monthsRetryTimer = null; return; }
+    monthsRetryCount++;
+    if(monthsRetryCount > 10){ clearInterval(monthsRetryTimer); monthsRetryTimer = null; return; }
+    if(pendingWrites > 0 || !initialLoadDone) return;
+    loadMonthsOnly(false);
+  }, 8000);
 }
 /* Relectura puntual del servidor: recoge lo que un listener descartó
    mientras había escrituras pendientes. Nunca crea ni vacía la cuenta. */
 function refreshFromServer(){
   if(preview || !uid || !fbReady) return;
-  var done = false;
+  var doneMain = false, doneMonths = false;
   function apply(res){
-    if(done || !res || res.missing || pendingWrites > 0) return;
-    done = true;
-    applyLoadedData(res, false);
+    if(!res || pendingWrites > 0) return;
+    if(!doneMain && res.main !== undefined && !res.main.missing && applyMainData(res.main, false)) doneMain = true;
+    if(!doneMonths && res.months !== undefined && applyMonthsData(res.months)) doneMonths = true;
   }
   loadViaRest().then(apply, function(){});
   loadViaSdk().then(apply, function(){});
@@ -2032,10 +2115,24 @@ $("btnRetrySave").addEventListener("click", function(){
   } else resyncAll();
   toast("Reintentando el guardado de todos los datos…");
 });
+$("btnReloadData").addEventListener("click", function(){
+  if(preview){ toast("Vista previa: no hay datos que recargar"); return; }
+  if(!uid){ toast("Entra con tu cuenta para recargar los datos"); return; }
+  if(pendingWrites > 0){ toast("Hay cambios sin confirmar: espera unos segundos y vuelve a intentarlo"); return; }
+  refreshFromServer();
+  loadMonthsOnly(true);
+  toast("Recargando tus datos desde Firebase…");
+});
 window.addEventListener("online", function(){ if(pendingWrites > 0) resyncAll(); });
 /* Al volver la app a primer plano se verifica al momento lo que quede sin
-   confirmar, sin esperar a la siguiente ronda del temporizador. */
-document.addEventListener("visibilitychange", function(){ if(!document.hidden && pendingWrites > 0) verifyPending(); });
+   confirmar, sin esperar a la siguiente ronda del temporizador. Y si la
+   lista de meses no llegó en la carga inicial, se vuelve a pedir en vez
+   de seguir enseñando la tabla vacía. */
+document.addEventListener("visibilitychange", function(){
+  if(document.hidden) return;
+  if(pendingWrites > 0) verifyPending();
+  if(uid && !preview && initialLoadDone && !monthsLoaded && !(state.months && state.months.length)) loadMonthsOnly(false);
+});
 
 bootFirebase();
 checkContext();
