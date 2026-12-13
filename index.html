@@ -331,11 +331,9 @@
       <div class="full"><label for="rDesde">Entra en vigor (mes)</label><input type="month" id="rDesde" /></div>
       <div><label for="rCap">Capital por recibo (€)</label><input type="number" id="rCap" step="0.01" min="0" placeholder="468,51" /></div>
       <div><label for="rInt">Intereses por recibo (€)</label><input type="number" id="rInt" step="0.01" min="0" placeholder="208,69" /></div>
-      <div><label for="rPct">Su porcentaje en esta revisión (%)</label><input type="number" id="rPct" step="0.01" min="0" max="100" placeholder="Automático" /></div>
-      <div><label for="rCalcSuyo">Calcularlo: su pendiente (€)</label><input type="number" id="rCalcSuyo" step="0.01" min="0" /></div>
-      <div><label for="rCalcTotal">Calcularlo: pendiente total (€)</label><input type="number" id="rCalcTotal" step="0.01" min="0" /></div>
-      <div style="display:flex;align-items:flex-end"><button class="btn secondary small" id="btnCalcPct" type="button" style="width:100%">Calcular el porcentaje</button></div>
-      <p class="sub full" style="margin:0">Vacío = automático.</p>
+      <div><label for="rPendTotal">Capital pendiente total (€)</label><input type="number" id="rPendTotal" step="0.01" min="0" /></div>
+      <div><label for="rPendSuyo">Su pendiente en la app (€)</label><input type="number" id="rPendSuyo" step="0.01" min="0" readonly tabindex="-1" /></div>
+      <div class="full"><label for="rPct">Su porcentaje en esta revisión (%)</label><input type="number" id="rPct" step="0.01" min="0" max="100" /></div>
     </div>
     <div class="calc-out" id="rPreview"></div>
     <div class="err" id="revErr"></div>
@@ -380,8 +378,8 @@ function demoState(){
   var cfg = { nombre:"Hipoteca de ejemplo", socio:"Alex", prestamo:150000, inicio:"2024-01", fin:"2039-12",
     aportacion:400, derrama:30, derramaHasta:"2026-05", seguroAnual:300, arrastre:-450,
     anclaMes:"2025-11", anclaTotal:132000, anclaSocio:52800 };
-  var revs = [ { id:"demo1", desde:"2024-01", capital:420, intereses:280, pct:40 },
-               { id:"demo2", desde:"2025-07", capital:445, intereses:255, pct:36 } ];
+  var revs = [ { id:"demo1", desde:"2024-01", capital:420, intereses:280, pct:40, pendienteTotal:150000, pendienteSuyo:60000 },
+               { id:"demo2", desde:"2025-07", capital:445, intereses:255, pct:36, pendienteTotal:140000, pendienteSuyo:50400 } ];
   var months = [], ym = "2025-06";
   for(var i=0;i<7;i++){
     months.push({ mes:ym, ingreso:400, comunidad:80, hipoteca:280, luz:0, extra:30, seguro:(ym.endsWith("-11")?300:0), ibi:0, otros:0, nota:"" });
@@ -406,7 +404,10 @@ var pendingRecs = [];            /* detalle de cada escritura sin confirmar, par
 var saveSeq = 0;                 /* correlativo de escrituras registradas */
 var verifyIv = null;             /* temporizador de verificación por lectura directa al servidor */
 var verifying = false;           /* hay una ronda de verificación en curso */
-var suppressDocSnap = false;     /* evita que un eco antiguo pise un cambio local recién hecho */
+var lastKnownUpdatedAt = 0;      /* marca updatedAt del documento principal que ya se conoce (propia o de otro dispositivo) */
+var lastOwnUpdatedAt = 0;        /* marca de la última escritura propia: su eco no es un cambio ajeno */
+var remotePollTimer = null;      /* temporizador de la comprobación en vivo de cambios de otros dispositivos */
+var remotePolling = false;       /* hay una comprobación en vivo en curso */
 var docLoaded = false;           /* ya se han cargado los datos reales del documento (config + revisiones) */
 var monthsLoaded = false;        /* ya se ha cargado la lista real de meses */
 var mainMonthsKnown = false;     /* el documento principal ya trae los meses (fuente que sincroniza entre dispositivos) */
@@ -454,13 +455,30 @@ function revisionFor(ym){
   state.revisions.forEach(function(r){ if(r.desde <= ym && (!best || r.desde > best.desde)) best = r; });
   return best;
 }
-/* Porcentaje propio fijado en una revisión (p. ej. 43,94 antes de un
-   adelanto y 32,28 después), o null si la revisión no lo lleva: en ese
-   caso se usa el automático, el que sale de los pendientes. */
+/* Pendientes actualizados en una revisión: el capital pendiente total y
+   el que debe la otra persona al empezar ese periodo. De ahí sale su
+   porcentaje (su pendiente ÷ pendiente total), que es como se calcula
+   en cada revisión: al actualizar los pendientes tres veces al año, el
+   porcentaje va cambiando un poco. Devuelve null si la revisión no los
+   lleva (revisiones antiguas, anteriores a este modelo). */
+function revPendings(rev){
+  if(!rev) return null;
+  var t = parseFloat(rev.pendienteTotal), s = parseFloat(rev.pendienteSuyo);
+  if(!isFinite(t) || !isFinite(s) || t <= 0 || s < 0 || s > t) return null;
+  return { total: t, suyo: s };
+}
+/* Porcentaje propio de una revisión: el editado a mano si lo lleva; si
+   no, el calculado desde los pendientes actualizados en esa revisión.
+   Solo una revisión antigua sin porcentaje ni pendientes devuelve null,
+   y entonces se usa el que sale de recorrer los pendientes. */
 function revOwnPct(rev){
-  if(!rev || rev.pct == null) return null;
-  var p = parseFloat(rev.pct);
-  return isFinite(p) && p > 0 && p <= 100 ? p : null;
+  if(!rev) return null;
+  if(rev.pct != null){
+    var p = parseFloat(rev.pct);
+    if(isFinite(p) && p >= 0 && p <= 100) return p;
+  }
+  var pend = revPendings(rev);
+  return pend ? pend.suyo/pend.total*100 : null;
 }
 function gastoTotal(m, hip){
   var h = (hip == null ? num(m.hipoteca) : hip);
@@ -495,8 +513,28 @@ function compute(){
       advApplied[a.id] = { pctDespues: pendTotal > 0 ? pendSocio/pendTotal*100 : 0 };
     }
   }
+  /* Revisiones con los pendientes actualizados: al llegar su mes, los
+     pendientes parten de las cifras actualizadas en la revisión (el
+     capital pendiente total que se escribió y el pendiente de la otra
+     persona que la app ya traía del mes anterior), en vez de seguir
+     arrastrando la estimación mes a mes. Así cada revisión corrige la
+     deriva, porque capital e intereses cambian cada mes pero solo se
+     actualizan tres veces al año. Las revisiones del mes de referencia
+     o anteriores no reanclan: sus pendientes ya están dentro de los de
+     partida. */
+  var revAnchors = state.revisions.slice()
+    .filter(function(r){ return cfg.anclaMes && r.desde > cfg.anclaMes && revPendings(r); })
+    .sort(function(a,b){ return a.desde < b.desde ? -1 : 1; });
+  var revAi = 0;
+  function applyRevAnchor(r){
+    var pend = revPendings(r);
+    if(!pend) return;
+    pendTotal = r2(pend.total); pendSocio = r2(pend.suyo);
+  }
   var rows = months.map(function(m){
     while(advAi < advs.length && advs[advAi].mes < m.mes){ applyAdv(advs[advAi]); advAi++; }
+    while(revAi < revAnchors.length && revAnchors[revAi].desde <= m.mes){ applyRevAnchor(revAnchors[revAi]); revAi++; }
+    var pendTotalAntes = pendTotal, pendSocioAntes = pendSocio;
     var rev = revisionFor(m.mes);
     /* Porcentaje aplicable este mes: el fijado en la revisión vigente si
        lo lleva (p. ej. 43,94 % antes de un adelanto y 32,28 % después);
@@ -519,10 +557,21 @@ function compute(){
     }
     while(advAi < advs.length && advs[advAi].mes === m.mes){ applyAdv(advs[advAi]); advAi++; }
     return { m:m, gasto:gt, saldo:saldo, resto:resto, rev:rev, pctAntes:pctAntes, capSocio:capSocio,
+      pendTotalAntes:pendTotalAntes, pendSocioAntes:pendSocioAntes,
       hipoteca:effHip, derivedHip:derivedHip, hipManual:!!m.hipManual };
   });
-  var pct = pendTotal > 0 ? (pendSocio/pendTotal)*100 : 0;
   var lastMes = months.length ? months[months.length-1].mes : (cfg.inicio || "");
+  /* Una revisión ya creada para el mes siguiente (o para un mes ya
+     llegado sin fila todavía) trae los pendientes actualizados: son los
+     pendientes actuales, aunque su primer recibo aún no tenga mes. Una
+     revisión preapuntada para más adelante no se adelanta. */
+  var hoy = new Date();
+  var hoyYm = hoy.getFullYear() + "-" + String(hoy.getMonth()+1).padStart(2,"0");
+  while(revAi < revAnchors.length && revAnchors[revAi].desde > lastMes &&
+        (revAnchors[revAi].desde <= hoyYm || (lastMes && revAnchors[revAi].desde === addMonths(lastMes, 1)))){
+    applyRevAnchor(revAnchors[revAi]); revAi++;
+  }
+  var pct = pendTotal > 0 ? (pendSocio/pendTotal)*100 : 0;
   return { rows:rows, resto:resto, pendTotal:pendTotal, pendSocio:pendSocio, pct:pct, lastMes:lastMes,
     advApplied:advApplied, advAplicadoTotal:advAplicadoTotal };
 }
@@ -551,8 +600,22 @@ function pctAt(ym){
       advAi++;
     }
   }
+  /* Y las revisiones con pendientes actualizados reanclan el recorrido
+     en su mes, igual que en compute(). */
+  var revAnchors = state.revisions.slice()
+    .filter(function(r){ return r.desde > cfg.anclaMes && r.desde < ym && revPendings(r); })
+    .sort(function(a,b){ return a.desde < b.desde ? -1 : 1; });
+  var revAi = 0;
+  function sweepRev(limit, inclusive){
+    while(revAi < revAnchors.length && (inclusive ? revAnchors[revAi].desde <= limit : revAnchors[revAi].desde < limit)){
+      var pend = revPendings(revAnchors[revAi]);
+      pT = r2(pend.total); pS = r2(pend.suyo);
+      revAi++;
+    }
+  }
   ms.forEach(function(m){
     sweepAdv(m.mes);
+    sweepRev(m.mes, true);
     var rev = revisionFor(m.mes); if(!rev || pT <= 0) return;
     var rp = revOwnPct(rev);
     var share = rp != null ? rp/100 : pS/pT;
@@ -563,6 +626,7 @@ function pctAt(ym){
     if(pT < 0) pT = 0; if(pS < 0) pS = 0;
   });
   sweepAdv(ym);
+  sweepRev(ym, false);
   return pT > 0 ? pS/pT*100 : 0;
 }
 /* Importe de hipoteca que la revisión vigente asigna al mes ym, o null si no
@@ -648,16 +712,19 @@ function renderRevisions(c){
     var effP = ownP != null ? ownP : c.pct;
     var parte = r2(tot * effP/100), capParte = r2(num(r.capital) * effP/100);
     var pctTxt = ownP != null ? fmtPct(ownP) : (fmtPct(effP) + " auto");
+    var pend = revPendings(r);
     var nMeses = state.months.filter(function(m){ var rv = revisionFor(m.mes); return rv && rv.id === r.id; }).length;
     return '<tr><td>' + mesLabel(r.desde) + '</td>' +
       '<td>' + fmt(num(r.capital)) + '</td><td>' + fmt(num(r.intereses)) + '</td><td>' + fmt(tot) + '</td>' +
+      '<td>' + (pend ? fmt(pend.total) : (num(r.pendienteTotal) > 0 ? fmt(num(r.pendienteTotal)) : "—")) + '</td>' +
+      '<td>' + (pend ? fmt(pend.suyo) : "—") + '</td>' +
       '<td>' + pctTxt + '</td>' +
       '<td>' + fmt(parte) + '</td><td>' + fmt(capParte) + '</td><td>' + nMeses + '</td>' +
       '<td><span class="cellbtns"><button class="btn secondary small" type="button" data-editrev="' + r.id + '">Editar</button>' +
       '<button class="btn danger small" type="button" data-delrev="' + r.id + '">Eliminar</button></span></td></tr>';
   }).join("");
   rl.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>' +
-    '<th>Desde</th><th>Capital</th><th>Intereses</th><th>Recibo</th><th>% ' + socio + '</th>' +
+    '<th>Desde</th><th>Capital</th><th>Intereses</th><th>Recibo</th><th>Pendiente total</th><th>Pendiente ' + socio + '</th><th>% ' + socio + '</th>' +
     '<th>Parte de ' + socio + '</th><th>Su capital</th><th>Meses</th><th></th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
@@ -794,7 +861,7 @@ function fillConfigForm(){
       el documento «no existe» y la lista de meses viene vacía AUNQUE en el
       servidor esté todo. Tratar esa foto como «cuenta nueva» escribía la
       configuración a cero y las revisiones vacías encima de las reales
-      (merge), el eco bueno quedaba suprimido por suppressDocSnap y la foto
+      (merge), el eco bueno quedaba suprimido y la foto
       buena de meses se descartaba por haber una escritura «pendiente»:
       el segundo dispositivo se quedaba todo a cero. Por eso: (a) una foto
       de caché jamás crea ni vacía la cuenta — solo el servidor puede
@@ -805,7 +872,21 @@ function fillConfigForm(){
       (c) si un listener descarta una foto del servidor por haber
       escrituras pendientes, al confirmarse esas escrituras se relee el
       servidor una vez, para no quedarse con una foto vieja toda la
-      sesión. */
+      sesión.
+   10. Cambios de OTRO dispositivo, en vivo y sin refrescar: el canal de
+      escucha (onSnapshot) no siempre entrega avisos en los visores de
+      APK ni en algunos navegadores — el cambio estaba en el servidor,
+      pero en el otro dispositivo no salía hasta refrescar — y además
+      una supresión del «eco» propio podía comerse justo la foto que
+      traía el cambio ajeno. Por eso: (a) ya no se suprime ninguna foto
+      (con escrituras propias pendientes manda el estado local y se
+      relee al confirmarse, regla 9c); (b) cada pocos segundos, con la
+      app en primer plano, se lee el documento principal por REST — el
+      canal que sí atraviesa cualquier visor — y si su marca updatedAt
+      no es la conocida, el cambio ajeno se aplica y se pinta al
+      momento (pollRemote). Las escrituras propias anotan su marca como
+      conocida, así que el sondeo nunca deshace un cambio local ni
+      reaplica el propio eco. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
@@ -1227,9 +1308,18 @@ function monthsPayload(list){
     .sort(function(a,b){ return a.mes < b.mes ? -1 : 1; })
     .map(function(m){ var o = cleanMonth(m); o.mes = m.mes; return o; });
 }
+/* Marca de escritura siempre creciente en este dispositivo y por encima
+   de la última conocida: así el sondeo en vivo distingue un cambio de
+   otro dispositivo (marca distinta de la conocida y de la propia)
+   aunque los relojes de los dispositivos no coincidan. */
+function nextUpdatedAt(){
+  var ts = Math.max(Date.now(), lastKnownUpdatedAt + 1, lastOwnUpdatedAt + 1);
+  lastOwnUpdatedAt = ts;
+  return ts;
+}
 function saveMain(){
   if(preview || !uid) return Promise.resolve();
-  var ts = Date.now();
+  var ts = nextUpdatedAt();
   /* Solo se escriben los meses si la lista real ya se cargó: guardar la
      configuración desde un dispositivo que aún no los ha recibido no
      debe pisar los meses del servidor con una lista vacía. */
@@ -1242,7 +1332,6 @@ function saveMain(){
   }
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
-    suppressDocSnap = true;
     return userDoc().set(payload(), { merge: true });
   });
   var restP = whenReady().then(function(){
@@ -1253,37 +1342,45 @@ function saveMain(){
 function saveMonth(m){
   if(preview || !uid) return Promise.resolve();
   var ym = m.mes, clean = cleanMonth(m);
+  var ts = nextUpdatedAt();
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
-    return userDoc().collection("meses").doc(ym).set(clean);
+    var jobs = [userDoc().collection("meses").doc(ym).set(clean)];
+    /* El documento principal también se escribe por SDK, con su marca:
+       es el que leen y sondean los demás dispositivos, así el cambio
+       les llega en vivo aunque falle la vía REST. */
+    if(monthsLoaded) jobs.push(userDoc().set({ config: state.config, revisions: state.revisions, adelantos: state.adelantos || [], months: monthsPayload(), updatedAt: ts }, { merge: true }));
+    return Promise.all(jobs);
   });
   var restP = whenReady().then(function(){
     /* La confirmación que cuenta es la del documento principal, que es
        el que leen los demás dispositivos; la subcolección queda como
        copia antigua vía SDK. */
-    if(monthsLoaded){ mainMonthsKnown = true; return restWriteMain(state.config, state.revisions, state.adelantos, Date.now(), monthsPayload()); }
+    if(monthsLoaded){ mainMonthsKnown = true; return restWriteMain(state.config, state.revisions, state.adelantos, ts, monthsPayload()); }
     return restWriteMonth(ym, clean);
   });
   return dualWrite({ kind: "month", ym: ym, clean: clean }, restP, sdkP, "Error al guardar el mes");
 }
 function deleteMonthRemote(ym){
   if(preview || !uid) return Promise.resolve();
+  var ts = nextUpdatedAt();
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
-    return userDoc().collection("meses").doc(ym).delete();
+    var jobs = [userDoc().collection("meses").doc(ym).delete()];
+    if(monthsLoaded) jobs.push(userDoc().set({ config: state.config, revisions: state.revisions, adelantos: state.adelantos || [], months: monthsPayload(), updatedAt: ts }, { merge: true }));
+    return Promise.all(jobs);
   });
   var restP = whenReady().then(function(){
-    if(monthsLoaded){ mainMonthsKnown = true; return restWriteMain(state.config, state.revisions, state.adelantos, Date.now(), monthsPayload()); }
+    if(monthsLoaded){ mainMonthsKnown = true; return restWriteMain(state.config, state.revisions, state.adelantos, ts, monthsPayload()); }
     return restDeleteMonth(ym);
   });
   return dualWrite({ kind: "delmonth", ym: ym }, restP, sdkP, "Error al borrar el mes");
 }
 function importRemote(s){
   if(preview || !uid) return Promise.resolve();
-  var ts = Date.now();
+  var ts = nextUpdatedAt();
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
-    suppressDocSnap = true;
     var promises = [userDoc().set({ config: s.config, revisions: s.revisions, adelantos: s.adelantos || [], months: monthsPayload(s.months), updatedAt: ts })];
     s.months.forEach(function(m){
       promises.push(userDoc().collection("meses").doc(m.mes).set(cleanMonth(m)));
@@ -1326,7 +1423,7 @@ function loadViaRest(){
     var out = { main: undefined, months: undefined };
     if(main !== undefined){
       if(main === null) out.main = { missing: true };
-      else { var fields = restFields(main); out.main = { config: fields.config || {}, revisions: fields.revisions || [], adelantos: fields.adelantos || [], months: Array.isArray(fields.months) ? fields.months : undefined }; }
+      else { var fields = restFields(main); out.main = { config: fields.config || {}, revisions: fields.revisions || [], adelantos: fields.adelantos || [], months: Array.isArray(fields.months) ? fields.months : undefined, updatedAt: num(fields.updatedAt) }; }
     }
     if(monthsRes !== undefined && monthsRes !== null){
       var months = [];
@@ -1346,7 +1443,7 @@ function loadViaSdk(){
     if(!snap) return undefined;
     if(!snap.exists) return { missing: true };
     var d = snap.data() || {};
-    return { config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [], months: Array.isArray(d.months) ? d.months : undefined };
+    return { config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [], months: Array.isArray(d.months) ? d.months : undefined, updatedAt: num(d.updatedAt) };
   }).catch(function(){ return undefined; });
   var monthsP = withTimeout(userDoc().collection("meses").get({ source: "server" }), 10000).then(function(qs){
     if(!qs) return undefined;
@@ -1363,8 +1460,14 @@ function loadViaSdk(){
    Solo crea el documento inicial (cuenta nueva) si allowCreate y el
    servidor confirmó que no existe; una lectura sin conclusión no toca
    nada. Devuelve true si la parte principal quedó resuelta. */
-function applyMainData(main, allowCreate){
+function applyMainData(main, allowCreate, force){
   if(!main) return false;
+  /* Una lectura más antigua que lo ya conocido no pisa lo nuevo (la
+     caché del SDK puede entregar una foto vieja tras haber aplicado un
+     cambio ajeno por el sondeo REST). El sondeo pasa «force» porque él
+     ya ha comprobado que la marca es otra: un cambio ajeno con el
+     reloj atrasado también debe entrar. */
+  if(!force && main.updatedAt && lastKnownUpdatedAt && num(main.updatedAt) < lastKnownUpdatedAt) return false;
   if(main.missing){
     if(!allowCreate) return false;
     mainMonthsKnown = false;
@@ -1379,6 +1482,7 @@ function applyMainData(main, allowCreate){
   state.config = Object.assign(defaultConfig(), main.config || {});
   state.revisions = main.revisions || [];
   state.adelantos = main.adelantos || [];
+  if(main.updatedAt) lastKnownUpdatedAt = num(main.updatedAt);
   docLoaded = true;
   if(Array.isArray(main.months)){
     mainMonthsKnown = true;
@@ -1432,6 +1536,9 @@ function loadInitialData(){
     if(resolveInit){ var r = resolveInit; resolveInit = null; r(); }
     setSaveState();
     scheduleMonthsRetry();
+    /* Desde aquí, los cambios de otro dispositivo entran solos. */
+    startRemotePoll();
+    pollRemote();
   });
   return initialLoadPromise;
 }
@@ -1487,6 +1594,50 @@ function refreshFromServer(){
   loadViaSdk().then(apply, function(){});
 }
 
+/* ============ Cambios de otro dispositivo, en vivo ============
+   El canal de escucha de Firestore no siempre entrega avisos en los
+   visores de APK ni en algunos navegadores: el cambio hecho en un
+   dispositivo estaba en el servidor, pero en el otro no salía hasta
+   refrescar. Por eso, con la app en primer plano, el documento
+   principal se lee por REST cada pocos segundos — peticiones fetch
+   normales, el canal que sí atraviesa cualquier visor — y si su marca
+   updatedAt no es la conocida ni la de la última escritura propia, es
+   un cambio de otro dispositivo: se aplica y se pinta al momento, sin
+   refrescar. Con escrituras propias sin confirmar, o con una ventana
+   de edición abierta, se espera a la siguiente ronda: el cambio ajeno
+   entra en cuanto se cierra la ventana o se confirma lo propio. */
+function anyModalOpen(){
+  return ["monthModal","revModal","advModal","confirmBox"].some(function(id){
+    var el = $(id); return el && !el.classList.contains("hidden");
+  });
+}
+function pollRemote(){
+  if(remotePolling || preview || !uid || !fbReady || !initialLoadDone) return;
+  if(document.hidden || pendingWrites > 0 || anyModalOpen()) return;
+  remotePolling = true;
+  restFetch("/users/" + encodeURIComponent(uid)).then(function(doc){
+    remotePolling = false;
+    if(!doc || preview || !uid || pendingWrites > 0 || anyModalOpen()) return;
+    var fields = restFields(doc);
+    var ts = num(fields.updatedAt);
+    if(!ts) return;
+    if(ts === lastOwnUpdatedAt){ lastKnownUpdatedAt = ts; return; }
+    if(ts === lastKnownUpdatedAt) return;
+    applyMainData({ config: fields.config || {}, revisions: fields.revisions || [],
+      adelantos: fields.adelantos || [],
+      months: Array.isArray(fields.months) ? fields.months : undefined,
+      updatedAt: ts }, false, true);
+  }, function(){ remotePolling = false; });
+}
+function startRemotePoll(){
+  if(remotePollTimer) return;
+  remotePollTimer = setInterval(pollRemote, 4000);
+}
+function stopRemotePoll(){
+  if(remotePollTimer){ clearInterval(remotePollTimer); remotePollTimer = null; }
+  remotePolling = false;
+}
+
 function subscribe(){
   if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths();
   unsubDoc = userDoc().onSnapshot(function(snap){
@@ -1496,7 +1647,6 @@ function subscribe(){
        mismo vale para la primera sincronización al entrar: los datos están
        al día a esa hora. */
     if(snap.metadata && !snap.metadata.hasPendingWrites) noteServerClean();
-    if(suppressDocSnap){ suppressDocSnap = false; return; }
     var fromCache = !!(snap.metadata && snap.metadata.fromCache);
     if(!snap.exists){
       /* Una foto de la caché local que dice «no existe» NO es una cuenta
@@ -1520,8 +1670,12 @@ function subscribe(){
        anota el descarte para releer el servidor al confirmarse. */
     if(pendingWrites > 0){ snapSkipped = true; return; }
     var d = snap.data() || {};
+    /* Sin supresión del eco propio: suprimir «la siguiente foto» podía
+       comerse justo la que traía un cambio de otro dispositivo, y ese
+       cambio no salía hasta refrescar. El eco propio reaplica lo mismo
+       y no hace daño; con escrituras pendientes ya se ha salido arriba. */
     applyMainData({ config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [],
-      months: Array.isArray(d.months) ? d.months : undefined }, false);
+      months: Array.isArray(d.months) ? d.months : undefined, updatedAt: num(d.updatedAt) }, false);
   }, function(e){ toast("Error de sincronización: " + e.message); });
   unsubMonths = userDoc().collection("meses").onSnapshot(function(qs){
     if(qs.metadata && !qs.metadata.hasPendingWrites) noteServerClean();
@@ -1641,17 +1795,56 @@ $("btnAddMonth").addEventListener("click", function(){
   openMonthModal(newMonthData(ym), false);
 });
 
-/* ================= Ventana flotante: revisión ================= */
+/* ================= Ventana flotante: revisión =================
+   En cada revisión se actualiza el capital pendiente total, y el
+   porcentaje sale de dividir el pendiente de la otra persona — el que
+   la app ya trae del mes anterior, no hay que escribirlo — entre ese
+   total actualizado. El porcentaje también se puede editar a mano: si
+   se toca el pendiente total se recalcula, y si se escribe el
+   porcentaje directamente manda lo escrito. */
 var editingRevId = null;
+var revPendTotalTouched = false;
+/* Pendientes que la app trae al empezar el mes «desde»: para una
+   revisión nueva, los del mes anterior (los actuales tras el último
+   mes registrado); para una ya pasada, los de antes de su primer mes.
+   Antes del mes de referencia la app no los conoce: devuelve null y el
+   porcentaje de esas revisiones históricas se escribe a mano. */
+function pendingsAtRevisionStart(desde){
+  var cfg = state.config || defaultConfig();
+  var c = compute();
+  if(!desde || (c.lastMes && desde > c.lastMes)) return { total: c.pendTotal, suyo: c.pendSocio };
+  if(cfg.anclaMes && desde > cfg.anclaMes){
+    for(var i = 0; i < c.rows.length; i++){
+      if(c.rows[i].m.mes >= desde) return { total: c.rows[i].pendTotalAntes, suyo: c.rows[i].pendSocioAntes };
+    }
+    return { total: c.pendTotal, suyo: c.pendSocio };
+  }
+  return null;
+}
+function revPctFromPendings(){
+  var t = num($("rPendTotal").value), sTxt = String($("rPendSuyo").value).trim();
+  if(t > 0 && sTxt !== "") $("rPct").value = Math.round((num(sTxt)/t*100)*100)/100;
+}
 function openRevModal(r){
+  var cfg = state.config || defaultConfig();
+  var c = compute();
   editingRevId = r ? r.id : null;
+  revPendTotalTouched = false;
+  var desde = r ? r.desde : (c.lastMes ? addMonths(c.lastMes, 1) : (cfg.inicio || ""));
   $("revModalTitle").textContent = r ? ("Editar revisión desde " + mesLabel(r.desde)) : "Añadir revisión";
-  $("rDesde").value = r ? r.desde : "";
+  $("rDesde").value = desde;
   $("rDesde").disabled = !!r;
-  $("rCap").value = r ? num(r.capital) : "";
-  $("rInt").value = r ? num(r.intereses) : "";
-  $("rPct").value = r && r.pct != null ? num(r.pct) : "";
-  $("rCalcSuyo").value = ""; $("rCalcTotal").value = "";
+  var prevRev = r || revisionFor(desde);
+  $("rCap").value = prevRev ? num(prevRev.capital) : "";
+  $("rInt").value = prevRev ? num(prevRev.intereses) : "";
+  var pend = revPendings(r);
+  var est = pend ? null : pendingsAtRevisionStart(desde);
+  $("rPendTotal").value = pend ? pend.total : (r && num(r.pendienteTotal) > 0 ? num(r.pendienteTotal) : (est ? est.total : ""));
+  $("rPendSuyo").value = pend ? pend.suyo : (est ? est.suyo : "");
+  var ownP = revOwnPct(r);
+  if(ownP != null) $("rPct").value = Math.round(ownP*100)/100;
+  else if($("rPendTotal").value !== "" && $("rPendSuyo").value !== "") revPctFromPendings();
+  else $("rPct").value = desde ? Math.round(pctAt(desde)*100)/100 : "";
   $("revErr").style.display = "none";
   updateRevPreviewModal();
   $("revModal").classList.remove("hidden");
@@ -1661,7 +1854,7 @@ function updateRevPreviewModal(){
   var cap = num($("rCap").value), inte = num($("rInt").value), desde = $("rDesde").value;
   var c = compute();
   var pctField = parseFloat(String($("rPct").value).replace(",", "."));
-  var ownP = isFinite(pctField) && pctField > 0 && pctField <= 100 ? pctField : null;
+  var ownP = isFinite(pctField) && pctField >= 0 && pctField <= 100 ? pctField : null;
   var effP = ownP != null ? ownP : c.pct;
   if(cap || inte){
     var tot = r2(cap+inte);
@@ -1675,17 +1868,25 @@ function updateRevPreviewModal(){
     $("rPreview").innerHTML = "Recibo: <b>" + fmt(tot) + "</b> · parte de " + esc((state.config||{}).socio||"") + " (" + fmtPct(effP) + "): <b>" + fmt(r2(tot*effP/100)) + "</b> · su capital: <b>" + fmt(r2(cap*effP/100)) + "</b>" + (desde ? " · desde " + mesLabel(desde) : "") + extra;
   } else $("rPreview").innerHTML = "";
 }
-["rCap","rInt","rDesde","rPct"].forEach(function(id){ $(id).addEventListener("input", updateRevPreviewModal); });
-/* Calculadora del porcentaje: su pendiente ÷ pendiente total, escrito
-   directamente en el campo del porcentaje de la revisión. */
-$("btnCalcPct").addEventListener("click", function(){
-  var s = num($("rCalcSuyo").value), t = num($("rCalcTotal").value);
-  var err = $("revErr");
-  if(t <= 0){ err.textContent = "Escribe los dos pendientes."; err.style.display = "block"; return; }
-  err.style.display = "none";
-  $("rPct").value = Math.round((s/t*100)*100)/100;
+["rCap","rInt","rPct"].forEach(function(id){ $(id).addEventListener("input", updateRevPreviewModal); });
+/* Al actualizar el capital pendiente total, el porcentaje se recalcula
+   solo desde el pendiente que la app trae de la otra persona. */
+$("rPendTotal").addEventListener("input", function(){
+  revPendTotalTouched = true;
+  revPctFromPendings();
   updateRevPreviewModal();
-  toast("Porcentaje calculado: " + fmtPct(s/t*100));
+});
+/* Si se cambia el mes de una revisión nueva, su pendiente pasa a ser el
+   que la app traía en ese mes; el total solo se reprellena si aún no
+   se ha escrito a mano. */
+$("rDesde").addEventListener("input", function(){
+  if(!editingRevId){
+    var est = pendingsAtRevisionStart($("rDesde").value);
+    $("rPendSuyo").value = est ? est.suyo : "";
+    if(!revPendTotalTouched) $("rPendTotal").value = est ? est.total : "";
+    revPctFromPendings();
+  }
+  updateRevPreviewModal();
 });
 $("btnCancelRev").addEventListener("click", closeRevModal);
 $("revModal").addEventListener("click", function(ev){ if(ev.target === $("revModal")) closeRevModal(); });
@@ -1695,12 +1896,24 @@ $("btnSaveRev").addEventListener("click", function(){
   var err = $("revErr");
   if(!desde){ err.textContent = "Elige el mes en que entra en vigor."; err.style.display = "block"; return; }
   if(cap <= 0 && inte <= 0){ err.textContent = "Introduce capital e intereses del recibo."; err.style.display = "block"; return; }
+  var totalTxt = String($("rPendTotal").value).trim().replace(",", ".");
+  var totalVal = totalTxt === "" ? null : parseFloat(totalTxt);
+  if(totalVal != null && (!isFinite(totalVal) || totalVal <= 0)){ err.textContent = "Capital pendiente total mayor que cero, o vacío."; err.style.display = "block"; return; }
+  var suyoTxt = String($("rPendSuyo").value).trim();
+  var suyoVal = suyoTxt === "" ? null : num(suyoTxt);
+  if(totalVal != null && suyoVal != null && suyoVal > totalVal){ err.textContent = "Su pendiente supera el pendiente total."; err.style.display = "block"; return; }
   var pctTxt = String($("rPct").value).trim().replace(",", ".");
   var pctVal = pctTxt === "" ? null : parseFloat(pctTxt);
-  if(pctVal != null && (!isFinite(pctVal) || pctVal < 0 || pctVal > 100)){ err.textContent = "Porcentaje entre 0 y 100, o vacío."; err.style.display = "block"; return; }
+  /* Sin porcentaje escrito, sale de su pendiente en la app ÷ total actualizado. */
+  if(pctVal == null && totalVal != null && suyoVal != null) pctVal = suyoVal/totalVal*100;
+  if(pctVal == null){ err.textContent = "Escribe el capital pendiente total o el porcentaje."; err.style.display = "block"; return; }
+  if(!isFinite(pctVal) || pctVal < 0 || pctVal > 100){ err.textContent = "Porcentaje entre 0 y 100."; err.style.display = "block"; return; }
   function mkRev(id, d){
-    var o = { id:id, desde:d, capital:cap, intereses:inte };
-    if(pctVal != null && pctVal > 0) o.pct = Math.round(pctVal*100)/100;
+    var o = { id:id, desde:d, capital:cap, intereses:inte, pct: Math.round(pctVal*100)/100 };
+    if(totalVal != null){
+      o.pendienteTotal = r2(totalVal);
+      if(suyoVal != null) o.pendienteSuyo = r2(suyoVal);
+    }
     return o;
   }
   /* 1) Estado local + recálculo inmediato */
@@ -1875,6 +2088,18 @@ function parseImport(j){
       var ipct = num(r.porcentaje_laura != null ? r.porcentaje_laura : (r.porcentaje != null ? r.porcentaje : r.pct));
       if(ipct > 0 && ipct < 1) ipct = ipct * 100;
       if(ipct > 0 && ipct <= 100) entry.pct = Math.round(ipct*100)/100;
+      /* Y si trae los pendientes actualizados en esa revisión (total y
+         el de la otra persona), se conservan: de ahí sale el porcentaje
+         si la extracción no lo trae. */
+      var iTot = num(r.pendiente_total != null ? r.pendiente_total : (r.capital_pendiente != null ? r.capital_pendiente : r.pendienteTotal));
+      var iSuyo = num(r.pendiente_laura != null ? r.pendiente_laura : (r.pendiente_suyo != null ? r.pendiente_suyo : r.pendienteSuyo));
+      if(iTot > 0){
+        entry.pendienteTotal = r2(iTot);
+        if(iSuyo > 0 && iSuyo <= iTot){
+          entry.pendienteSuyo = r2(iSuyo);
+          if(entry.pct == null) entry.pct = Math.round((iSuyo/iTot*100)*100)/100;
+        }
+      }
       var prev = revMap[desde];
       if(!prev || (prev.formula && !entry.formula)) revMap[desde] = entry;
     });
@@ -2034,13 +2259,15 @@ function initFirebase(){
         state = { config: null, revisions: [], months: [], adelantos: [] };
         docLoaded = false; monthsLoaded = false; mainMonthsKnown = false; initialLoadDone = false; initialLoadPromise = null;
         pendingRecs = []; pendingWrites = 0; pendingSince = null; saveStuck = false;
-        lastSavedAt = null; snapSkipped = false; suppressDocSnap = false;
+        lastSavedAt = null; snapSkipped = false; lastKnownUpdatedAt = 0; lastOwnUpdatedAt = 0;
+        stopRemotePoll();
         showApp(user.email, false);
         subscribe();
         loadInitialData();
       }
       else {
         uid = null; initialLoadDone = false; initialLoadPromise = null; docLoaded = false; monthsLoaded = false; mainMonthsKnown = false;
+        lastKnownUpdatedAt = 0; lastOwnUpdatedAt = 0; stopRemotePoll();
         if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths(); unsubDoc = unsubMonths = null;
         if(!preview) showAuth();
       }
@@ -2168,16 +2395,19 @@ $("btnReloadData").addEventListener("click", function(){
   loadMonthsOnly(true);
   toast("Recargando…");
 });
-window.addEventListener("online", function(){ if(pendingWrites > 0) resyncAll(); });
+window.addEventListener("online", function(){ if(pendingWrites > 0) resyncAll(); pollRemote(); });
 /* Al volver la app a primer plano se verifica al momento lo que quede sin
-   confirmar, sin esperar a la siguiente ronda del temporizador. Y si la
+   confirmar, sin esperar a la siguiente ronda del temporizador, y se
+   recoge al instante cualquier cambio hecho en otro dispositivo. Y si la
    lista de meses no llegó en la carga inicial, se vuelve a pedir en vez
    de seguir enseñando la tabla vacía. */
 document.addEventListener("visibilitychange", function(){
   if(document.hidden) return;
   if(pendingWrites > 0) verifyPending();
+  pollRemote();
   if(uid && !preview && initialLoadDone && !monthsLoaded && !(state.months && state.months.length)) loadMonthsOnly(false);
 });
+window.addEventListener("focus", function(){ pollRemote(); });
 
 bootFirebase();
 checkContext();
