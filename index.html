@@ -350,6 +350,10 @@ var pendingSince = null;         /* cuándo empezó la tanda actual de escritura
 var saveStuck = false;           /* la tanda lleva >15 s sin confirmación del servidor */
 var netCycled = false;           /* ya se reinició la red de Firestore en esta tanda */
 var stuckIv = null;              /* temporizador de vigilancia de la tanda */
+var pendingRecs = [];            /* detalle de cada escritura sin confirmar, para poder verificarla contra el servidor */
+var saveSeq = 0;                 /* correlativo de escrituras registradas */
+var verifyIv = null;             /* temporizador de verificación por lectura directa al servidor */
+var verifying = false;           /* hay una ronda de verificación en curso */
 var suppressDocSnap = false;     /* evita que un eco antiguo pise un cambio local recién hecho */
 
 /* Configuración web del proyecto Firebase «sacred-acronym-bp497», la misma que usaba
@@ -585,7 +589,16 @@ function fillConfigForm(){
    5. El transporte va forzado a long polling (ver initFirebase) y una
       vigilancia marca «sin confirmar» — con la hora del último guardado
       real y un botón de reintento — si el servidor no confirma en 15 s,
-      en vez de dejar un «Guardando…» eterno. */
+      en vez de dejar un «Guardando…» eterno.
+   6. La confirmación NO depende solo del canal de escucha de Firestore:
+      en los visores de APK ese canal puede dejar de entregar avisos tras
+      la primera escritura aunque el dato sí llegue al servidor (por eso
+      al salir y reentrar todo aparece sincronizado, pero en la sesión el
+      aviso se quedaba en «Guardando…»). Mientras haya escrituras sin
+      confirmar, la app las verifica con lecturas directas al servidor
+      (get con source: "server": peticiones HTTPS sueltas, que sí
+      atraviesan cualquier visor) y marca «Guardado · fecha y hora» en
+      cuanto el servidor tiene el dato. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
@@ -632,20 +645,113 @@ function notePendingEnd(){
   if(pendingWrites > 0) return;
   pendingSince = null; saveStuck = false;
   if(stuckIv){ clearInterval(stuckIv); stuckIv = null; }
+  stopVerifyLoop();
 }
-function trackWrite(p, errMsg){
-  pendingWrites++; notePendingStart(); setSaveState();
+/* Registro de escrituras sin confirmar. pendingWrites es siempre el tamaño
+   de pendingRecs: cada escritura lleva su «recibo» (qué se escribió y con
+   qué marca) para poder comprobarla contra el servidor sin depender del
+   canal de escucha. */
+function addPending(rec){
+  pendingRecs.push(rec);
+  pendingWrites = pendingRecs.length;
+  notePendingStart(); setSaveState(); startVerifyLoop();
+}
+function settlePending(id){
+  var habia = pendingRecs.length;
+  pendingRecs = pendingRecs.filter(function(r){ return r.id !== id; });
+  pendingWrites = pendingRecs.length;
+  if(habia && !pendingRecs.length) lastSavedAt = new Date();
+  notePendingEnd();
+  setSaveState();
+}
+function dropPending(id){
+  pendingRecs = pendingRecs.filter(function(r){ return r.id !== id; });
+  pendingWrites = pendingRecs.length;
+  notePendingEnd();
+  setSaveState();
+}
+/* Un aviso de Firestore sin escrituras pendientes equivale a que el
+   servidor lo tiene todo: se vacía el registro y se fecha el guardado. */
+function noteServerClean(){
+  if(pendingRecs.length || !lastSavedAt) lastSavedAt = new Date();
+  pendingRecs = []; pendingWrites = 0;
+  notePendingEnd();
+  setSaveState();
+}
+function trackWrite(p, errMsg, rec){
+  rec = rec || { kind: "none" };
+  rec.id = ++saveSeq;
+  addPending(rec);
   return Promise.resolve(p).then(function(){
-    pendingWrites = Math.max(0, pendingWrites - 1);
-    lastSavedAt = new Date();
-    notePendingEnd();
-    setSaveState();
+    settlePending(rec.id);
   }).catch(function(e){
-    pendingWrites = Math.max(0, pendingWrites - 1);
-    notePendingEnd();
-    setSaveState();
+    dropPending(rec.id);
     toast(errMsg + ": " + e.message + " · El cambio sigue visible aquí; se reintentará al sincronizar.");
   });
+}
+/* ============ Verificación del guardado por lectura al servidor ============
+   Si el canal de escucha se queda mudo tras una escritura (el fallo que se
+   ve en los visores de APK: el dato llega, pero ni la promesa de la
+   escritura ni el aviso de «sin pendientes» vuelven), esta ronda lee el
+   servidor directamente cada pocos segundos y confirma cada escritura
+   cuyo dato ya esté allí. Las lecturas son peticiones sueltas y no usan
+   el canal de escucha, así que no sufren ese cuelgue. */
+function startVerifyLoop(){
+  if(verifyIv) return;
+  verifyIv = setInterval(verifyPending, 3500);
+}
+function stopVerifyLoop(){
+  if(verifyIv){ clearInterval(verifyIv); verifyIv = null; }
+}
+function withTimeout(p, ms){
+  return Promise.race([Promise.resolve(p), new Promise(function(res){ setTimeout(function(){ res(null); }, ms); })]);
+}
+function monthMatches(d, clean){
+  if(!d || !clean) return false;
+  var keys = ["ingreso","comunidad","hipoteca","luz","extra","seguro","ibi","otros"];
+  for(var i = 0; i < keys.length; i++){ if(Math.abs(num(d[keys[i]]) - num(clean[keys[i]])) > 0.004) return false; }
+  return !!d.hipManual === !!clean.hipManual && String(d.nota || "") === String(clean.nota || "");
+}
+function checkRec(rec){
+  if(!db || !uid) return Promise.resolve(false);
+  if(rec.kind === "month"){
+    return withTimeout(userDoc().collection("meses").doc(rec.ym).get({ source: "server" }), 9000).then(function(snap){
+      return !!(snap && snap.exists && monthMatches(snap.data(), rec.clean));
+    }).catch(function(){ return false; });
+  }
+  if(rec.kind === "delmonth"){
+    return withTimeout(userDoc().collection("meses").doc(rec.ym).get({ source: "server" }), 9000).then(function(snap){
+      return !!(snap && !snap.exists);
+    }).catch(function(){ return false; });
+  }
+  if(rec.kind === "main" || rec.kind === "import"){
+    return withTimeout(userDoc().get({ source: "server" }), 9000).then(function(snap){
+      if(!snap || !snap.exists) return false;
+      var d = snap.data() || {};
+      if(!(num(d.updatedAt) >= rec.updatedAt)) return false;
+      if(rec.kind === "import" && rec.months && rec.months.length){
+        var checks = rec.months.map(function(mm){
+          return withTimeout(userDoc().collection("meses").doc(mm.ym).get({ source: "server" }), 9000).then(function(s2){
+            return !!(s2 && s2.exists && monthMatches(s2.data(), mm.clean));
+          }).catch(function(){ return false; });
+        });
+        return Promise.all(checks).then(function(rs){ return rs.every(Boolean); });
+      }
+      return true;
+    }).catch(function(){ return false; });
+  }
+  return Promise.resolve(false);
+}
+function verifyPending(){
+  if(verifying || preview || !uid || !db || !pendingRecs.length) return;
+  verifying = true;
+  var chain = Promise.resolve();
+  pendingRecs.slice().forEach(function(rec){
+    chain = chain.then(function(){ return checkRec(rec); }).then(function(ok){
+      if(ok) settlePending(rec.id);
+    });
+  });
+  chain.then(function(){ verifying = false; }, function(){ verifying = false; });
 }
 /* Reenvía el estado completo (configuración, revisiones y todos los meses):
    es idempotente y sirve para recuperar un guardado que se quedó colgado. */
@@ -670,12 +776,13 @@ function cleanMonth(m){
 }
 function saveMain(){
   if(preview || !uid) return Promise.resolve();
-  var payload = { config: state.config, revisions: state.revisions, updatedAt: Date.now() };
+  var ts = Date.now();
+  var payload = { config: state.config, revisions: state.revisions, updatedAt: ts };
   return trackWrite(whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
     return userDoc().set(payload, { merge: true });
-  }), "Error al guardar");
+  }), "Error al guardar", { kind: "main", updatedAt: ts });
 }
 function saveMonth(m){
   if(preview || !uid) return Promise.resolve();
@@ -683,27 +790,28 @@ function saveMonth(m){
   return trackWrite(whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     return userDoc().collection("meses").doc(ym).set(clean);
-  }), "Error al guardar el mes");
+  }), "Error al guardar el mes", { kind: "month", ym: ym, clean: clean });
 }
 function deleteMonthRemote(ym){
   if(preview || !uid) return Promise.resolve();
   return trackWrite(whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     return userDoc().collection("meses").doc(ym).delete();
-  }), "Error al borrar el mes");
+  }), "Error al borrar el mes", { kind: "delmonth", ym: ym });
 }
 function importRemote(s){
   if(preview || !uid) return Promise.resolve();
+  var ts = Date.now();
   return trackWrite(whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
-    var promises = [userDoc().set({ config: s.config, revisions: s.revisions, updatedAt: Date.now() })];
+    var promises = [userDoc().set({ config: s.config, revisions: s.revisions, updatedAt: ts })];
     s.months.forEach(function(m){
       promises.push(userDoc().collection("meses").doc(m.mes).set(cleanMonth(m)));
     });
     /* Borra en remoto los meses locales que la importación ya no trae */
     return Promise.all(promises);
-  }), "Error al importar");
+  }), "Error al importar", { kind: "import", updatedAt: ts, months: s.months.map(function(m){ return { ym: m.mes, clean: cleanMonth(m) }; }) });
 }
 function subscribe(){
   if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths();
@@ -713,12 +821,13 @@ function subscribe(){
        esa confirmación y el indicador pasa a «Guardado · fecha, hora». Lo
        mismo vale para la primera sincronización al entrar: los datos están
        al día a esa hora. */
-    if(snap.metadata && !snap.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; notePendingEnd(); setSaveState(); }
+    if(snap.metadata && !snap.metadata.hasPendingWrites) noteServerClean();
     if(suppressDocSnap){ suppressDocSnap = false; return; }
     if(!snap.exists){
       if(!state.config){ state.config = defaultConfig(); }
       if(!state.revisions) state.revisions = [];
-      trackWrite(userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: Date.now() }), "Error al preparar tu cuenta");
+      var tsNew = Date.now();
+      trackWrite(userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: tsNew }), "Error al preparar tu cuenta", { kind: "main", updatedAt: tsNew });
       render(); setSaveState();
       return;
     }
@@ -731,7 +840,7 @@ function subscribe(){
     render(); setSaveState();
   }, function(e){ toast("Error de sincronización: " + e.message); });
   unsubMonths = userDoc().collection("meses").onSnapshot(function(qs){
-    if(qs.metadata && !qs.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; notePendingEnd(); setSaveState(); }
+    if(qs.metadata && !qs.metadata.hasPendingWrites) noteServerClean();
     if(pendingWrites > 0) return;
     var arr = [];
     qs.forEach(function(doc){ var d = doc.data(); d.mes = doc.id; arr.push(d); });
