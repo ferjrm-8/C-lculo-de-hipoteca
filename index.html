@@ -361,6 +361,11 @@ var saveSeq = 0;                 /* correlativo de escrituras registradas */
 var verifyIv = null;             /* temporizador de verificación por lectura directa al servidor */
 var verifying = false;           /* hay una ronda de verificación en curso */
 var suppressDocSnap = false;     /* evita que un eco antiguo pise un cambio local recién hecho */
+var docLoaded = false;           /* ya se han cargado los datos reales del documento (config + revisiones) */
+var monthsLoaded = false;        /* ya se ha cargado la lista real de meses */
+var initialLoadDone = false;     /* la carga inicial desde el servidor ya se resolvió (con datos o sin conclusión) */
+var initialLoadPromise = null;   /* promesa de la carga inicial: las escrituras la esperan */
+var snapSkipped = false;         /* un listener descartó una foto del servidor por haber escrituras pendientes */
 
 /* Configuración web del proyecto Firebase «sacred-acronym-bp497», la misma que usaba
    la app anterior (es la configuración pública de cliente de Firebase).
@@ -627,7 +632,24 @@ function fillConfigForm(){
       página y con la que el inicio de sesión habla con Google, y ese
       inicio de sesión sí funciona en el visor. La verificación por
       lectura queda como respaldo, ahora en paralelo y con tiempos
-      límite en cada paso, para que nada pueda bloquearla. */
+      límite en cada paso, para que nada pueda bloquearla.
+   9. Al entrar en un dispositivo NUEVO, la primera foto que entregan los
+      listeners sale de la caché local de ese dispositivo, que está vacía:
+      el documento «no existe» y la lista de meses viene vacía AUNQUE en el
+      servidor esté todo. Tratar esa foto como «cuenta nueva» escribía la
+      configuración a cero y las revisiones vacías encima de las reales
+      (merge), el eco bueno quedaba suprimido por suppressDocSnap y la foto
+      buena de meses se descartaba por haber una escritura «pendiente»:
+      el segundo dispositivo se quedaba todo a cero. Por eso: (a) una foto
+      de caché jamás crea ni vacía la cuenta — solo el servidor puede
+      confirmar que un documento no existe; (b) al entrar se hace una
+      CARGA INICIAL explícita desde el servidor (get del SDK con
+      source:"server" y lectura REST en paralelo, gana la primera que
+      concluya) y ninguna escritura sale hasta que esa carga se resuelve;
+      (c) si un listener descarta una foto del servidor por haber
+      escrituras pendientes, al confirmarse esas escrituras se relee el
+      servidor una vez, para no quedarse con una foto vieja toda la
+      sesión. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
@@ -638,6 +660,7 @@ function setSaveState(){
   if(!dot || !txt) return;
   if(retry) retry.classList.toggle("hidden", !(pendingWrites > 0 && saveStuck));
   if(preview){ dot.className = "dot wait"; txt.textContent = "Vista previa: no se guarda nada"; return; }
+  if(uid && !initialLoadDone){ dot.className = "dot wait"; txt.textContent = "Cargando tus datos desde Firebase…"; return; }
   if(!fbReady){ dot.className = "dot off"; txt.textContent = "Sin conexión con Firebase: los cambios se guardarán en cuanto conecte"; return; }
   if(pendingWrites > 0){
     dot.className = "dot wait";
@@ -675,6 +698,10 @@ function notePendingEnd(){
   pendingSince = null; saveStuck = false;
   if(stuckIv){ clearInterval(stuckIv); stuckIv = null; }
   stopVerifyLoop();
+  /* Si mientras había escrituras pendientes un listener descartó una foto
+     del servidor, el listener no volverá a avisar por sí solo: se relee el
+     servidor una vez para recoger lo que se descartó. */
+  if(snapSkipped){ snapSkipped = false; refreshFromServer(); }
 }
 /* Registro de escrituras sin confirmar. pendingWrites es siempre el tamaño
    de pendingRecs: cada escritura lleva su «recibo» (qué se escribió y con
@@ -919,6 +946,9 @@ function restVal(f){
   if(f.integerValue != null) return parseInt(f.integerValue, 10);
   if(f.stringValue != null) return f.stringValue;
   if(f.booleanValue != null) return f.booleanValue;
+  if(f.nullValue != null) return null;
+  if(f.mapValue) return restFields(f.mapValue);
+  if(f.arrayValue) return (f.arrayValue.values || []).map(restVal);
   return undefined;
 }
 function restFields(doc){
@@ -992,14 +1022,22 @@ function resyncAll(){
   state.months.forEach(function(m){ saveMonth(m); });
 }
 function whenReady(){
-  if(fbReady && db) return Promise.resolve();
-  return new Promise(function(resolve){
+  var base;
+  if(fbReady && db) base = Promise.resolve();
+  else base = new Promise(function(resolve){
     var n = 0;
     var iv = setInterval(function(){
       n++;
       if((fbReady && db) || n > 150){ clearInterval(iv); resolve(); }
     }, 100);
   });
+  /* Ninguna escritura sale antes de que la carga inicial se resuelva: en
+     un dispositivo nuevo, escribir «lo que hay» antes de leer el servidor
+     pisaría los datos reales con la pantalla vacía inicial. La promesa de
+     la carga siempre se resuelve (cada lectura lleva su tiempo límite),
+     así que esto nunca bloquea un guardado más de unos segundos. */
+  if(initialLoadPromise) return base.then(function(){ return initialLoadPromise; });
+  return base;
 }
 function userDoc(){ return db.collection("users").doc(uid); }
 function cleanMonth(m){
@@ -1060,6 +1098,104 @@ function importRemote(s){
   });
   return dualWrite({ kind: "import", updatedAt: ts, months: s.months.map(function(m){ return { ym: m.mes, clean: cleanMonth(m) }; }) }, restP, sdkP, "Error al importar");
 }
+/* ============ Carga inicial desde el servidor ============
+   Al entrar con una cuenta, los datos se leen del SERVIDOR de forma
+   explícita, por dos canales en paralelo (gana el primero que concluya):
+   la API REST con fetch y el get del SDK con source:"server". No se usa
+   la primera foto de los listeners porque en un dispositivo nuevo esa
+   foto sale de la caché local vacía y «no hay nada», aunque el servidor
+   tenga la hipoteca entera (ver la regla 9 de la sección de persistencia).
+   Cada canal devuelve: un objeto {config, revisions, months} si el
+   documento existe, {missing:true} si el SERVIDOR confirma que no existe
+   (cuenta nueva de verdad), o null si no pudo concluir (red, timeout…). */
+function loadViaRest(){
+  if(!uid || typeof fetch !== "function") return Promise.resolve(null);
+  var mainP = restFetch("/users/" + encodeURIComponent(uid));
+  var monthsP = restFetch("/users/" + encodeURIComponent(uid) + "/meses?pageSize=400");
+  return Promise.all([mainP, monthsP]).then(function(rs){
+    var main = rs[0], monthsRes = rs[1];
+    if(main === undefined) return null;
+    if(main === null) return { missing: true };
+    var fields = restFields(main);
+    var months = null;
+    if(monthsRes !== undefined && monthsRes !== null){
+      months = [];
+      (monthsRes.documents || []).forEach(function(doc){
+        var parts = String(doc.name || "").split("/");
+        var d = restFields(doc); d.mes = parts[parts.length - 1]; months.push(d);
+      });
+    }
+    return { config: fields.config || {}, revisions: fields.revisions || [], months: months };
+  }).catch(function(){ return null; });
+}
+function loadViaSdk(){
+  if(!db || !uid) return Promise.resolve(null);
+  return withTimeout(userDoc().get({ source: "server" }), 10000).then(function(snap){
+    if(!snap) return null;
+    if(!snap.exists) return { missing: true };
+    var d = snap.data() || {};
+    var base = { config: d.config || {}, revisions: d.revisions || [], months: null };
+    return withTimeout(userDoc().collection("meses").get({ source: "server" }), 10000).then(function(qs){
+      if(qs){
+        var arr = [];
+        qs.forEach(function(doc){ var dd = doc.data(); dd.mes = doc.id; arr.push(dd); });
+        base.months = arr;
+      }
+      return base;
+    }).catch(function(){ return base; });
+  }).catch(function(){ return null; });
+}
+/* Aplica el resultado de una lectura del servidor al estado. Solo crea el
+   documento inicial (cuenta nueva) si allowCreate y el servidor confirmó
+   que no existe; una lectura sin conclusión no toca nada. */
+function applyLoadedData(res, allowCreate){
+  if(!res) return false;
+  if(res.missing){
+    if(!allowCreate) return false;
+    if(!state.config) state.config = defaultConfig();
+    if(!state.revisions) state.revisions = [];
+    docLoaded = true;
+    render(); setSaveState();
+    saveMain();
+    return true;
+  }
+  state.config = Object.assign(defaultConfig(), res.config || {});
+  state.revisions = res.revisions || [];
+  if(res.months){ state.months = res.months; monthsLoaded = true; }
+  docLoaded = true;
+  render(); setSaveState();
+  return true;
+}
+function loadInitialData(){
+  setSaveState();
+  var settled = false;
+  function apply(res){
+    if(settled || !res) return;
+    if(applyLoadedData(res, true)) settled = true;
+  }
+  var jobs = [loadViaRest(), loadViaSdk()].map(function(p){
+    return Promise.resolve(p).then(apply, function(){});
+  });
+  initialLoadPromise = Promise.all(jobs).then(function(){
+    initialLoadDone = true;
+    setSaveState();
+  });
+  return initialLoadPromise;
+}
+/* Relectura puntual del servidor: recoge lo que un listener descartó
+   mientras había escrituras pendientes. Nunca crea ni vacía la cuenta. */
+function refreshFromServer(){
+  if(preview || !uid || !fbReady) return;
+  var done = false;
+  function apply(res){
+    if(done || !res || res.missing || pendingWrites > 0) return;
+    done = true;
+    applyLoadedData(res, false);
+  }
+  loadViaRest().then(apply, function(){});
+  loadViaSdk().then(apply, function(){});
+}
+
 function subscribe(){
   if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths();
   unsubDoc = userDoc().onSnapshot(function(snap){
@@ -1070,27 +1206,44 @@ function subscribe(){
        al día a esa hora. */
     if(snap.metadata && !snap.metadata.hasPendingWrites) noteServerClean();
     if(suppressDocSnap){ suppressDocSnap = false; return; }
+    var fromCache = !!(snap.metadata && snap.metadata.fromCache);
     if(!snap.exists){
+      /* Una foto de la caché local que dice «no existe» NO es una cuenta
+         nueva: en un dispositivo recién estrenado la caché está vacía
+         aunque el servidor tenga todos los datos. Solo una foto del
+         servidor puede confirmar que la cuenta empieza de cero; y aun
+         así, si ya se cargaron datos, un «no existe» no los borra. */
+      if(fromCache || docLoaded) return;
+      docLoaded = true;
       if(!state.config){ state.config = defaultConfig(); }
       if(!state.revisions) state.revisions = [];
-      saveMain();
       render(); setSaveState();
+      /* El documento inicial lo crea la carga inicial cuando confirma lo
+         mismo; esto solo cubre el caso de que aquella no concluyera. */
+      if(initialLoadDone) saveMain();
       return;
     }
-    var d = snap.data() || {};
     /* Si hay escrituras locales pendientes, el estado local manda: el eco
-       de Firestore podría ser anterior al último cambio y lo pisaría. */
-    if(pendingWrites > 0) return;
+       de Firestore podría ser anterior al último cambio y lo pisaría. Se
+       anota el descarte para releer el servidor al confirmarse. */
+    if(pendingWrites > 0){ snapSkipped = true; return; }
+    var d = snap.data() || {};
     state.config = Object.assign(defaultConfig(), d.config || {});
     state.revisions = d.revisions || [];
+    docLoaded = true;
     render(); setSaveState();
   }, function(e){ toast("Error de sincronización: " + e.message); });
   unsubMonths = userDoc().collection("meses").onSnapshot(function(qs){
     if(qs.metadata && !qs.metadata.hasPendingWrites) noteServerClean();
-    if(pendingWrites > 0) return;
+    var fromCache = !!(qs.metadata && qs.metadata.fromCache);
+    /* La primera foto de un dispositivo nuevo viene de la caché vacía y
+       trae cero meses: no significa que en el servidor no haya ninguno. */
+    if(fromCache && !monthsLoaded && qs.empty) return;
+    if(pendingWrites > 0){ snapSkipped = true; return; }
     var arr = [];
     qs.forEach(function(doc){ var d = doc.data(); d.mes = doc.id; arr.push(d); });
     state.months = arr;
+    monthsLoaded = true;
     render(); setSaveState();
   }, function(e){ toast("Error de sincronización: " + e.message); });
 }
@@ -1478,8 +1631,24 @@ function initFirebase(){
     $("connDot").className = "dot on"; $("connTxt").textContent = "Firebase conectado";
     if(isLocalFile) checkContext();
     auth.onAuthStateChanged(function(user){
-      if(user){ uid = user.uid; preview = false; state.config = state.config || defaultConfig(); showApp(user.email, false); subscribe(); }
-      else { uid = null; if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths(); unsubDoc = unsubMonths = null; if(!preview) showAuth(); }
+      if(user){
+        uid = user.uid; preview = false;
+        /* Cada entrada parte de estado vacío y lo rellena la carga inicial
+           desde el servidor: así no se mezcla lo de una sesión anterior ni
+           se pinta (ni se guarda) una configuración a cero por defecto. */
+        state = { config: null, revisions: [], months: [] };
+        docLoaded = false; monthsLoaded = false; initialLoadDone = false; initialLoadPromise = null;
+        pendingRecs = []; pendingWrites = 0; pendingSince = null; saveStuck = false;
+        lastSavedAt = null; snapSkipped = false; suppressDocSnap = false;
+        showApp(user.email, false);
+        subscribe();
+        loadInitialData();
+      }
+      else {
+        uid = null; initialLoadDone = false; initialLoadPromise = null; docLoaded = false; monthsLoaded = false;
+        if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths(); unsubDoc = unsubMonths = null;
+        if(!preview) showAuth();
+      }
     });
   }catch(e){
     fbReady = false; fbLoadState = "failed";
