@@ -1,277 +1,1187 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Hipoteca Conjunta - Cloud Realtime</title>
-  <style>
-    :root {
-      --bg-dark: #090d16;
-      --bg-surface: #111a28;
-      --bg-card: #142032;
-      --primary: #10b981;
-      --primary-hover: #059669;
-      --text-main: #f9fafb;
-      --text-muted: #94a3b8;
-      --border-color: rgba(255, 255, 255, 0.08);
-      --red: #ef4444;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { background: var(--bg-dark); color: var(--text-main); min-height: 100vh; display: flex; flex-direction: column; }
-    header { background: var(--bg-surface); border-bottom: 1px solid var(--border-color); padding: 16px; display: flex; justify-content: space-between; align-items: center; }
-    h1 { font-size: 18px; font-weight: 700; color: #34d399; }
-    .badge { font-size: 11px; padding: 4px 10px; border-radius: 20px; background: rgba(16,185,129,0.15); color: #34d399; font-weight: 600; }
-    main { flex: 1; padding: 20px; max-width: 800px; margin: 0 auto; width: 100%; }
-    .card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 16px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.4); }
-    .btn { background: var(--primary); color: #000; border: none; padding: 12px 20px; font-weight: 700; border-radius: 10px; cursor: pointer; width: 100%; font-size: 14px; transition: background 0.2s; }
-    .btn:hover { background: var(--primary-hover); color: #fff; }
-    .btn-secondary { background: rgba(255,255,255,0.08); color: var(--text-main); margin-top: 10px; }
-    .btn-secondary:hover { background: rgba(255,255,255,0.15); }
-    .input-group { margin-bottom: 15px; }
-    label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600; text-transform: uppercase; }
-    input { width: 100%; padding: 12px; background: #0c130d; border: 1px solid #2d4430; border-radius: 8px; color: #fff; font-size: 14px; }
-    input:focus { outline: none; border-color: var(--primary); }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
-    .stat-val { font-size: 24px; font-weight: 800; color: #34d399; margin-top: 5px; }
-    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111a28; border: 1px solid var(--primary); color: #fff; padding: 10px 20px; border-radius: 30px; font-size: 13px; font-weight: 600; display: none; z-index: 1000; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
-    .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 999; padding: 20px; }
-    .modal-content { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 20px; width: 100%; max-width: 420px; padding: 24px; }
-  </style>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+<link rel="dns-prefetch" href="https://www.gstatic.com" />
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net" />
+<link rel="dns-prefetch" href="https://cdnjs.cloudflare.com" />
+<link rel="icon" href="data:," />
+<title>Hipoteca Conjunta</title>
+<style>
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+  body { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)); }
+</style>
+<style>
+  /* Identidad visual de la app original de GitHub (Hipoteca Conjunta Realtime):
+     azul marino casi negro, tarjetas azul pizarra, verde esmeralda como acento. */
+  :root{
+    --bg:#090d16; --surface:#111a28; --surface2:#111a28; --card:#142032;
+    --ink:#f9fafb; --muted:#94a3b8;
+    --line:rgba(255,255,255,.08); --accent:#10b981; --accent2:#34d399; --accent-ink:#04150e;
+    --accent-soft:rgba(16,185,129,.14);
+    --input-bg:#0c130d; --input-line:#2d4430;
+    --warn-bg:rgba(245,158,11,.13); --warn-ink:#f5cf8a; --bad:#ef4444; --bad-bg:rgba(239,68,68,.13);
+    --good:#34d399; --shadow:0 12px 32px rgba(0,0,0,.45);
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:16px;line-height:1.45}
+  h1,h2,h3{font-family:inherit;font-weight:700;line-height:1.2;margin:0}
+  main{max-width:800px;margin:0 auto;padding:22px 16px 48px}
+  a{color:var(--accent2)}
+  .topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;
+    background:var(--surface);border-bottom:1px solid var(--line);
+    padding:13px max(16px, calc((100% - 800px)/2 + 16px))}
+  .topbar h1{font-size:1.12rem;font-weight:800;color:var(--accent2);letter-spacing:.01em}
+  .conn{display:flex;align-items:center;gap:8px;font-size:.78rem;font-weight:600;color:var(--muted);
+    background:rgba(16,185,129,.12);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#64748b;flex:none}
+  .dot.on{background:var(--accent2)}.dot.off{background:var(--bad)}.dot.wait{background:#f59e0b}
+  /* ===== Pestañas en cabecera ===== */
+  .tabbar{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line);
+    padding:0 max(16px, calc((100% - 800px)/2 + 16px))}
+  .tabbar nav{display:flex;gap:4px}
+  .tabbtn{flex:1;background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);
+    font-size:.98rem;font-weight:700;padding:13px 6px 10px;cursor:pointer;min-height:48px;border-radius:0}
+  .tabbtn:hover{color:var(--ink)}
+  .tabbtn[aria-selected="true"]{color:var(--accent2);border-bottom-color:var(--accent)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+  .card h2{font-size:1.2rem;margin-bottom:6px}
+  .card h3{font-size:1.02rem;margin-bottom:6px}
+  .sub{color:var(--muted);font-size:.9rem}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+  .kpi .lab{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .val{font-size:1.65rem;font-weight:700;margin:4px 0 2px;font-variant-numeric:tabular-nums;color:var(--accent2)}
+  .kpi .hint{font-size:.85rem;color:var(--muted)}
+  .neg{color:var(--bad) !important}
+  .pos{color:var(--accent2)}
+  progress{width:100%;height:10px;accent-color:var(--accent)}
+  label{display:block;font-size:.78rem;font-weight:700;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.05em}
+  input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--input-line);border-radius:10px;
+    background:var(--input-bg);color:var(--ink);font-size:1rem;font-variant-numeric:tabular-nums;color-scheme:dark;font-family:inherit}
+  input::placeholder,textarea::placeholder{color:#5b6b62}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media (max-width:640px){.grid2,.grid3{grid-template-columns:1fr}}
+  .btn{background:var(--accent);color:var(--accent-ink);border:none;border-radius:10px;width:100%;
+    padding:12px 18px;font-size:1rem;font-weight:700;cursor:pointer;min-height:48px}
+  .btn:hover{background:var(--accent2)}
+  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn.secondary:hover{background:var(--surface);border-color:var(--input-line)}
+  .btn.danger{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+  .btn.danger:hover{background:var(--bad-bg)}
+  .btn.small{min-height:38px;padding:6px 12px;font-size:.9rem;width:auto}
+  .rowbtns{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .err{background:var(--bad-bg);color:var(--bad);border-radius:9px;padding:10px 12px;font-size:.92rem;margin-top:10px;display:none}
+  .note{background:var(--warn-bg);color:var(--warn-ink);border-radius:9px;padding:10px 12px;font-size:.92rem;margin-top:10px}
+  .ok{background:var(--accent-soft);border-radius:9px;padding:10px 12px;font-size:.92rem;margin-top:10px}
+  /* ===== Tablas compactas (meses y revisiones) ===== */
+  .tblwrap{overflow:auto;max-height:min(68vh,720px);margin-top:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+  table.tbl{border-collapse:separate;border-spacing:0;width:100%;font-size:.86rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+  table.tbl th,table.tbl td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+  table.tbl thead th{font-size:.68rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;
+    background:var(--card);position:sticky;top:0;z-index:2}
+  table.tbl th:first-child,table.tbl td:first-child{position:sticky;left:0;z-index:1}
+  table.tbl td:first-child{background:var(--surface)}
+  table.tbl thead th:first-child{z-index:3;background:var(--card)}
+  table.tbl th:first-child,table.tbl td:first-child{text-align:left;font-weight:700}
+  table.tbl td.num{color:var(--ink)}
+  table.tbl tbody tr:last-child td{border-bottom:none}
+  table.tbl tbody tr:hover td{background:rgba(255,255,255,.03)}
+  table.tbl .cellbtns{display:flex;gap:6px;justify-content:flex-end}
+  table.tbl .cellbtns .btn{min-height:30px;padding:3px 10px;font-size:.8rem}
+  .hidden{display:none !important}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);
+    background:var(--accent);color:var(--accent-ink);padding:11px 18px;border-radius:24px;font-size:.92rem;font-weight:700;
+    display:none;z-index:80;max-width:92vw;text-align:center;box-shadow:var(--shadow)}
+  .authwrap{max-width:760px;margin:4vh auto 0}
+  details{margin-top:8px}
+  summary{cursor:pointer;font-weight:600;padding:6px 0}
+  .calc-out{font-size:1.05rem;margin-top:10px}
+  .calc-out b{font-size:1.3rem}
+  /* ===== Ventanas flotantes (modales) ===== */
+  .overlay{position:fixed;inset:0;background:rgba(2,6,12,.72);z-index:60;display:flex;align-items:flex-end;justify-content:center;padding:0}
+  @media (min-width:641px){.overlay{align-items:center;padding:18px}}
+  .modal{background:var(--card);border:1px solid var(--line);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;
+    border-radius:18px 18px 0 0;padding:20px;box-shadow:var(--shadow);
+    padding-bottom:calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @media (min-width:641px){.modal{border-radius:18px}}
+  .modal h2{font-size:1.15rem;margin-bottom:4px}
+  .modal .mfields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  @media (max-width:480px){.modal .mfields{grid-template-columns:1fr 1fr}}
+  .modal .mfields .full{grid-column:1/-1}
+  .savestate{font-size:.82rem;color:var(--muted);display:flex;align-items:center;gap:7px}
+  .savestate .dot{width:8px;height:8px}
+</style>
 </head>
 <body>
+<header class="topbar">
+  <h1>Hipoteca Conjunta</h1>
+  <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Conectando con Firebase…</span></div>
+</header>
+<div class="tabbar hidden" id="tabbar">
+  <nav role="tablist" aria-label="Secciones de la app">
+    <button class="tabbtn" role="tab" id="tab-resumen" aria-selected="true" data-tab="resumen" type="button">Datos importantes</button>
+    <button class="tabbtn" role="tab" id="tab-meses" aria-selected="false" data-tab="meses" type="button">Meses</button>
+    <button class="tabbtn" role="tab" id="tab-revisiones" aria-selected="false" data-tab="revisiones" type="button">Revisiones</button>
+    <button class="tabbtn" role="tab" id="tab-configuracion" aria-selected="false" data-tab="configuracion" type="button">Configuración</button>
+  </nav>
+</div>
+<main>
 
-  <header>
-    <h1>🏠 Hipoteca Conjunta Realtime</h1>
-    <div id="auth-status" class="badge">Conectando a Firebase...</div>
-  </header>
+  <!-- ============ AUTH ============ -->
+  <section id="authView" class="authwrap hidden">
+    <div class="card">
+      <h2>Entrar en tu hipoteca</h2>
+      <p class="sub">Una cuenta es una hipoteca. Entra con la misma cuenta desde el móvil, la tableta o el ordenador y verás los cambios al instante en todos los dispositivos. Si creas una cuenta nueva, empieza vacía, para tu propia hipoteca.</p>
+      <div style="margin-top:14px">
+        <label for="email">Correo electrónico</label>
+        <input type="email" id="email" autocomplete="email" placeholder="tu@correo.com" />
+      </div>
+      <div style="margin-top:10px">
+        <label for="pwd">Contraseña</label>
+        <input type="password" id="pwd" autocomplete="current-password" placeholder="Mínimo 6 caracteres" />
+      </div>
+      <div class="err" id="authErr"></div>
+      <div class="rowbtns">
+        <button class="btn" id="btnLogin" type="button">Entrar</button>
+        <button class="btn secondary" id="btnRegister" type="button">Crear cuenta nueva</button>
+      </div>
+      <div class="rowbtns">
+        <button class="btn secondary small" id="btnReset" type="button">He olvidado mi contraseña</button>
+      </div>
+      <div class="note" id="fbWarn" style="display:none"><span id="fbWarnTxt">No se ha podido contactar con Firebase. Comprueba tu conexión e inténtalo de nuevo.</span><div class="rowbtns"><button class="btn secondary small" id="btnRetryFb" type="button">Reintentar la conexión</button></div></div>
+      <div class="note" id="localWarn" style="display:none"><b>Estás abriendo una copia descargada de la app</b> (un archivo de tu carpeta de Descargas), no la app publicada. Por eso el navegador avisa de que «la conexión no es segura» y Firebase no puede iniciar sesión desde aquí: las cuentas solo funcionan desde una dirección segura (https). Cierra esta copia y abre <b>Hipoteca Conjunta</b> desde la app de Muse; allí entrará con normalidad.</div>
+      <details>
+        <summary>Ver primero cómo es la app</summary>
+        <p class="sub">Puedes abrir una vista previa con datos de ejemplo inventados para ver cómo funciona. Es solo para mirar: no guarda nada ni necesita cuenta.</p>
+        <div class="rowbtns"><button class="btn secondary" id="btnPreview" type="button">Abrir vista previa con datos de ejemplo</button></div>
+      </details>
+    </div>
+  </section>
 
-  <main>
-    <div id="auth-view" class="card" style="display: none;">
-      <h2 style="margin-bottom: 15px; font-size: 18px;">Iniciar Sesión / Registro Único</h2>
-      <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 15px;">Tus datos se sincronizan al instante en la nube de Firebase en todos tus dispositivos.</p>
-      <div class="input-group">
-        <label>Correo Electrónico</label>
-        <input type="email" id="user-email" placeholder="ejemplo@correo.com">
+  <!-- ============ APP ============ -->
+  <section id="appView" class="hidden">
+
+    <!-- ===== PESTAÑA: DATOS IMPORTANTES ===== -->
+    <div id="panel-resumen" role="tabpanel">
+      <div class="card" style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
+        <div>
+          <div class="sub">Cuenta</div>
+          <div id="userEmail" style="font-weight:700"></div>
+          <div class="savestate" id="syncTxt" style="margin-top:4px"><span class="dot" id="saveDot"></span><span id="saveTxt">Sincronización en tiempo real activada</span></div>
+        </div>
+        <button class="btn secondary small" id="btnLogout" type="button">Cerrar sesión</button>
       </div>
-      <div class="input-group">
-        <label>Contraseña</label>
-        <input type="password" id="user-pwd" placeholder="Mínimo 4 caracteres">
+
+      <div id="seedBanner"></div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="lab">Hipoteca pendiente</div><div class="val" id="kTotal">—</div><div class="hint" id="kTotalHint"></div></div>
+        <div class="kpi"><div class="lab" id="kSocioLab">Pendiente de la otra persona</div><div class="val" id="kSocio">—</div><div class="hint" id="kSocioHint"></div></div>
+        <div class="kpi"><div class="lab">Resto de dinero en cuenta</div><div class="val" id="kResto">—</div><div class="hint" id="kRestoHint"></div></div>
+        <div class="kpi"><div class="lab">Recibo vigente</div><div class="val" id="kRecibo" style="font-size:1.25rem">—</div><div class="hint" id="kReciboHint"></div></div>
       </div>
-      <button class="btn" onclick="handleAuthLogin()">Entrar o Registrarse</button>
+
     </div>
 
-    <div id="app-view" style="display: none;">
+    <!-- ===== PESTAÑA: CONFIGURACIÓN ===== -->
+    <div id="panel-configuracion" role="tabpanel" class="hidden">
       <div class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-          <div>
-            <div style="font-size: 12px; color: var(--text-muted);">Usuario Activo</div>
-            <div id="current-user-display" style="font-weight: 700; color: #34d399; font-size: 14px;">--</div>
-          </div>
-          <button class="btn btn-secondary" style="width: auto; padding: 6px 12px; font-size: 12px;" onclick="handleLogout()">Cerrar Sesión</button>
+        <h2>Configuración de la hipoteca</h2>
+        <div class="grid2">
+          <div><label for="cfgNombre">Nombre</label><input type="text" id="cfgNombre" /></div>
+          <div><label for="cfgSocio">Nombre de la otra persona</label><input type="text" id="cfgSocio" /></div>
+          <div><label for="cfgPrestamo">Préstamo inicial (€)</label><input type="number" id="cfgPrestamo" step="0.01" min="0" /></div>
+          <div><label for="cfgInicio">Primer mes</label><input type="month" id="cfgInicio" /></div>
+          <div><label for="cfgFin">Última cuota prevista</label><input type="month" id="cfgFin" /></div>
+          <div><label for="cfgAportacion">Aportación mensual habitual (€)</label><input type="number" id="cfgAportacion" step="0.01" min="0" /></div>
+          <div><label for="cfgDerrama">Derrama mensual (€)</label><input type="number" id="cfgDerrama" step="0.01" min="0" /></div>
+          <div><label for="cfgDerramaHasta">Último mes de la derrama</label><input type="month" id="cfgDerramaHasta" /></div>
+          <div><label for="cfgSeguro">Seguro anual, para estimaciones (€)</label><input type="number" id="cfgSeguro" step="0.01" min="0" /></div>
+          <div><label for="cfgArrastre">Arrastre inicial del resto en cuenta (€)</label><input type="number" id="cfgArrastre" step="0.01" /></div>
         </div>
+        <h3 style="margin-top:18px">Punto de partida de los pendientes</h3>
+        <p class="sub">Los pendientes se calculan desde un mes de referencia: a partir de ahí, cada mes pagado descuenta el capital de la revisión vigente (y de ese capital, la parte proporcional que le toca a <span class="socioName">la otra persona</span>). El porcentaje se recalcula solo cada mes: pendiente suyo ÷ pendiente total. Todas las cifras de la app se recalculan al momento cuando añades, editas o borras un mes o una revisión: nunca se reutiliza un total guardado en el archivo importado.</p>
+        <div class="grid3">
+          <div><label for="cfgAnclaMes">Mes de referencia</label><input type="month" id="cfgAnclaMes" /></div>
+          <div><label for="cfgAnclaTotal">Pendiente total en ese mes (€)</label><input type="number" id="cfgAnclaTotal" step="0.01" min="0" /></div>
+          <div><label for="cfgAnclaSocio">Pendiente suyo en ese mes (€)</label><input type="number" id="cfgAnclaSocio" step="0.01" min="0" /></div>
+        </div>
+        <p class="sub" style="margin-top:12px">Cada cambio en estos campos se guarda al instante en tu cuenta, en cuanto lo haces; el botón queda por si quieres forzar el guardado en el acto.</p>
+        <div class="rowbtns"><button class="btn" id="btnSaveCfg" type="button">Guardar configuración</button></div>
+        <h3 style="margin-top:18px">Cargar datos desde un archivo</h3>
+        <p class="sub">Los datos iniciales de la hipoteca también se pueden cargar desde un archivo JSON (por ejemplo, la extracción de tu hoja de cálculo): se guarda solo en tu cuenta, protegido por tu sesión, y se sube a la nube al instante. Formatos aceptados: la extracción de la hoja (con «meses», «revisiones_recibo» e «hipoteca») o una copia de esta app (con «config», «revisions» y «months»). La importación sobrescribe la configuración, las revisiones y los meses, y todas las cifras se recalculan desde esos datos: los totales que trajera el archivo no se reutilizan.</p>
+        <div class="rowbtns"><label class="btn secondary" style="display:inline-flex;align-items:center;cursor:pointer;min-height:44px;padding:10px 18px">Elegir archivo JSON<input type="file" id="importFile" accept=".json,application/json" style="display:none" /></label></div>
       </div>
 
-      <div class="grid">
-        <div class="card">
-          <label>Capital Inicial (€)</label>
-          <input type="number" id="inp-capital" value="180000" oninput="triggerSave()">
-          <div class="stat-val" id="lbl-capital">180.000 €</div>
-        </div>
-        <div class="card">
-          <label>Tipo de Interés (%)</label>
-          <input type="number" step="0.1" id="inp-rate" value="2.5" oninput="triggerSave()">
-          <div class="stat-val" id="lbl-rate">2.5 %</div>
-        </div>
-      </div>
-
       <div class="card">
-        <h3 style="margin-bottom: 12px; font-size: 15px;">Registro de Pagos / Cuotas</h3>
-        <div class="input-group">
-          <label>Concepto / Mes</label>
-          <input type="text" id="inp-payment-name" placeholder="Ej: Cuota Enero 2024">
-        </div>
-        <div class="input-group">
-          <label>Importe Cuota (€)</label>
-          <input type="number" id="inp-payment-amount" placeholder="600">
-        </div>
-        <button class="btn" onclick="addPayment()">Añadir Pago y Sincronizar en Tiempo Real</button>
-
-        <div style="margin-top: 20px;">
-          <h4 style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">Historial de Pagos Sincronizados:</h4>
-          <div id="payments-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
-        </div>
+        <h3>Cómo se calculan las cifras</h3>
+        <ul class="sub" style="margin:8px 0 0;padding-left:18px">
+          <li><b>Resto de dinero en cuenta:</b> arrastre inicial + Σ (ingresos − gastos) de todos los meses. Si es negativo, es el descuadre a recuperar.</li>
+          <li><b>Pendiente total:</b> pendiente de referencia − capital de cada recibo pagado desde ese mes.</li>
+          <li><b>Pendiente de <span class="socioName">la otra persona</span>:</b> solo baja con la parte de capital que le toca (capital × su porcentaje de ese mes). Los intereses no reducen su pendiente.</li>
+          <li><b>Ingreso mayor:</b> si un mes ingresa más de lo que gasta, el sobrante reduce el descuadre automáticamente, porque sube el resto en cuenta.</li>
+          <li><b>Hipoteca de cada mes:</b> en los meses posteriores al mes de referencia, el importe sale solo de la revisión vigente (recibo × su porcentaje de ese mes). Si lo corriges a mano en la ventana del mes, queda fijo y la revisión ya no lo cambia; desde esa ventana puedes restablecer el importe de la revisión cuando quieras.</li>
+        </ul>
+        <div id="avisosHoja"></div>
       </div>
     </div>
-  </main>
 
-  <div id="toast">Notificación</div>
+    <!-- ===== PESTAÑA: MESES ===== -->
 
-  <!-- FIREBASE 10 SDK -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    <div id="panel-meses" role="tabpanel" class="hidden">
+      <div class="card">
+        <h2>Meses</h2>
+        <p class="sub">Cada mes es una fila de la tabla y cada dato una columna, con el mes más reciente arriba. El gasto de hipoteca de cada mes sale de la revisión vigente en ese mes (recibo × su porcentaje): al añadir un mes se trae ese importe, y si añades o corriges una revisión, los meses de su periodo se recalculan solos con el nuevo capital e intereses. Solo queda fijo el mes que corrijas a mano en su ventana de edición (marcado con *), y desde esa misma ventana puedes volver a ponerle el importe de la revisión.</p>
+        <div class="rowbtns">
+          <button class="btn" id="btnAddMonth" type="button">Añadir mes</button>
+        </div>
+        <div id="monthsWrap"></div>
+      </div>
+    </div>
 
-    const firebaseConfig = {
-      projectId: "sacred-acronym-bp497",
-      appId: "1:921561338431:web:b9c52c02c3292b95425e8a",
-      apiKey: "AIzaSyC_gO0xNycwLrXqK7UrBN_bXt6ceVhz0uk",
-      authDomain: "sacred-acronym-bp497.firebaseapp.com",
-      firestoreDatabaseId: "ai-studio-cb0127ac-95c8-43f4-ba7c-4211960b1661",
-      storageBucket: "sacred-acronym-bp497.firebasestorage.app",
-      messagingSenderId: "921561338431"
-    };
+    <!-- ===== PESTAÑA: REVISIONES ===== -->
+    <div id="panel-revisiones" role="tabpanel" class="hidden">
+      <div class="card">
+        <h2>Revisiones del recibo</h2>
+        <p class="sub">Cada revisión trae el capital y los intereses del nuevo recibo y el mes en que entra en vigor. Se aplica a todos los meses desde ese mes, hasta que registres otra revisión. No hay periodos cerrados: cada hipoteca revisa en los meses que le toquen (en tu hoja, tres veces al año). Si añades, corriges o borras una revisión, los meses de su periodo cambian con ella: se recalculan al momento su gasto de hipoteca, la amortización y los intereses, y con ellos los pendientes y el resto (salvo los meses que hayas corregido a mano). Si falta una revisión, la anterior se sigue aplicando hasta que la añadas.</p>
+        <div class="rowbtns">
+          <button class="btn" id="btnAddRev" type="button">Añadir revisión</button>
+        </div>
+        <div id="revList" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </section>
+</main>
 
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+<!-- ============ VENTANA FLOTANTE: MES ============ -->
+<div id="monthModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="monthModalTitle">
+  <div class="modal">
+    <h2 id="monthModalTitle">Añadir mes</h2>
+    <p class="sub" id="monthModalSub">Rellena los datos del mes. Al guardar, todas las cifras se recalculan al momento.</p>
+    <div class="mfields">
+      <div class="full"><label for="mMes">Mes</label><input type="month" id="mMes" /></div>
+      <div><label for="mIngreso">Ingreso (€)</label><input type="number" id="mIngreso" step="0.01" min="0" /></div>
+      <div><label for="mComunidad">Comunidad (€)</label><input type="number" id="mComunidad" step="0.01" min="0" /></div>
+      <div><label for="mHipoteca">Hipoteca (€)</label><input type="number" id="mHipoteca" step="0.01" min="0" /></div>
+      <div><label for="mLuz">Luz (€)</label><input type="number" id="mLuz" step="0.01" min="0" /></div>
+      <div><label for="mExtra">Extra · derrama (€)</label><input type="number" id="mExtra" step="0.01" min="0" /></div>
+      <div><label for="mSeguro">Seguro (€)</label><input type="number" id="mSeguro" step="0.01" min="0" /></div>
+      <div><label for="mIbi">IBI (€)</label><input type="number" id="mIbi" step="0.01" min="0" /></div>
+      <div><label for="mOtros">Otros (€)</label><input type="number" id="mOtros" step="0.01" min="0" /></div>
+      <div class="full"><label for="mNota">Nota (opcional)</label><input type="text" id="mNota" /></div>
+    </div>
+    <div class="calc-out" id="mPreview"></div>
+    <div class="rowbtns hidden" id="mRevBtnRow"><button class="btn secondary small" id="btnUseRev" type="button">Usar el importe de la revisión vigente</button></div>
+    <div class="err" id="monthErr"></div>
+    <div class="rowbtns">
+      <button class="btn" id="btnSaveMonth" type="button">Guardar mes</button>
+      <button class="btn secondary" id="btnCancelMonth" type="button">Cancelar</button>
+    </div>
+  </div>
+</div>
 
-    window.fb = { db, doc, setDoc, onSnapshot, getDoc };
+<!-- ============ VENTANA FLOTANTE: REVISIÓN ============ -->
+<div id="revModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="revModalTitle">
+  <div class="modal">
+    <h2 id="revModalTitle">Añadir revisión</h2>
+    <p class="sub">La revisión se aplica a todos los meses desde el mes en que entra en vigor, hasta que haya otra posterior. Al guardar, los pendientes se recalculan al momento.</p>
+    <div class="mfields">
+      <div class="full"><label for="rDesde">Entra en vigor (mes)</label><input type="month" id="rDesde" /></div>
+      <div><label for="rCap">Capital por recibo (€)</label><input type="number" id="rCap" step="0.01" min="0" placeholder="468,51" /></div>
+      <div><label for="rInt">Intereses por recibo (€)</label><input type="number" id="rInt" step="0.01" min="0" placeholder="208,69" /></div>
+    </div>
+    <div class="calc-out" id="rPreview"></div>
+    <div class="err" id="revErr"></div>
+    <div class="rowbtns">
+      <button class="btn" id="btnSaveRev" type="button">Guardar revisión</button>
+      <button class="btn secondary" id="btnCancelRev" type="button">Cancelar</button>
+    </div>
+  </div>
+</div>
 
-    signInAnonymously(auth).then(() => {
-      document.getElementById('auth-status').textContent = '● Firebase Conectado';
-      initAppReady();
-    }).catch(err => {
-      document.getElementById('auth-status').textContent = '⚠️ Error Auth Firebase';
-      console.error(err);
-      initAppReady();
+<div id="confirmBox" class="overlay hidden">
+  <div class="modal" style="max-width:420px">
+    <p id="confirmMsg" style="font-weight:600"></p>
+    <div class="rowbtns"><button class="btn" id="confirmYes" type="button">Sí, continuar</button><button class="btn secondary" id="confirmNo" type="button">Cancelar</button></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ============ Datos de ejemplo anonimizados (solo para la vista previa) ============ */
+function demoState(){
+  var cfg = { nombre:"Hipoteca de ejemplo", socio:"Alex", prestamo:150000, inicio:"2024-01", fin:"2039-12",
+    aportacion:400, derrama:30, derramaHasta:"2026-05", seguroAnual:300, arrastre:-450,
+    anclaMes:"2025-11", anclaTotal:132000, anclaSocio:52800 };
+  var revs = [ { id:"demo1", desde:"2024-01", capital:420, intereses:280 },
+               { id:"demo2", desde:"2025-07", capital:445, intereses:255 } ];
+  var months = [], ym = "2025-06";
+  for(var i=0;i<7;i++){
+    months.push({ mes:ym, ingreso:400, comunidad:80, hipoteca:280, luz:0, extra:30, seguro:(ym.endsWith("-11")?300:0), ibi:0, otros:0, nota:"" });
+    ym = addMonths(ym,1);
+  }
+  return { config:cfg, revisions:revs, months:months };
+}
+
+/* ================= Estado ================= */
+var state = { config: null, revisions: [], months: [] }; /* months: objetos ordenados */
+var uid = null, preview = false, unsubDoc = null, unsubMonths = null, fbReady = false;
+var auth = null, db = null, fbLoadState = "idle"; /* idle | loading | ready | failed */
+var activeTab = "resumen";
+var pendingWrites = 0;           /* escrituras a Firebase aún sin confirmar */
+var lastSavedAt = null;          /* fecha/hora del último guardado confirmado por el servidor */
+var suppressDocSnap = false;     /* evita que un eco antiguo pise un cambio local recién hecho */
+
+/* Configuración web del proyecto Firebase «sacred-acronym-bp497», la misma que usaba
+   la app anterior (es la configuración pública de cliente de Firebase).
+   Ojo: la base de datos Firestore de este proyecto NO es la predeterminada,
+   es la base con nombre indicada en FIRESTORE_DB; sin ella no hay datos. */
+var firebaseConfig = {
+  apiKey: "AIzaSyC_gO0xNycwLrXqK7UrBN_bXt6ceVhz0uk",
+  authDomain: "sacred-acronym-bp497.firebaseapp.com",
+  projectId: "sacred-acronym-bp497",
+  storageBucket: "sacred-acronym-bp497.firebasestorage.app",
+  messagingSenderId: "921561338431",
+  appId: "1:921561338431:web:b9c52c02c3292b95425e8a"
+};
+var FIRESTORE_DB = "ai-studio-cb0127ac-95c8-43f4-ba7c-4211960b1661";
+
+function $(id){ return document.getElementById(id); }
+function num(v){ var n = parseFloat(v); return isFinite(n) ? n : 0; }
+function r2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
+function fmt(n){ return (n==null||!isFinite(n)) ? "—" : n.toLocaleString("es-ES",{style:"currency",currency:"EUR"}); }
+function fmtPct(n){ return isFinite(n) ? n.toLocaleString("es-ES",{maximumFractionDigits:2,minimumFractionDigits:2}) + " %" : "—"; }
+var MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+function mesLabel(ym){ if(!ym) return "—"; var p = ym.split("-"); return MESES[parseInt(p[1],10)-1] + " " + p[0]; }
+function addMonths(ym, k){ var p = ym.split("-"); var d = new Date(parseInt(p[0],10), parseInt(p[1],10)-1+k, 1); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"); }
+function monthsBetween(a, b){ /* meses de a (exclusive) a b (inclusive) */ var pa=a.split("-"), pb=b.split("-"); return (parseInt(pb[0],10)-parseInt(pa[0],10))*12 + (parseInt(pb[1],10)-parseInt(pa[1],10)); }
+function toast(msg){ var t=$("toast"); t.textContent=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(function(){ t.style.display="none"; }, 3200); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(ch){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
+
+function defaultConfig(){
+  return { nombre:"Mi hipoteca", socio:"La otra persona", prestamo:0, inicio:"", fin:"", aportacion:0,
+    derrama:0, derramaHasta:"", seguroAnual:0, arrastre:0, anclaMes:"", anclaTotal:0, anclaSocio:0 };
+}
+
+/* ================= Cálculos =================
+   TODO se deriva siempre del estado actual (configuración + revisiones + meses).
+   Ninguna cifra mostrada viene de un total guardado en el JSON importado:
+   por eso al borrar o corregir un mes o una revisión el recálculo es inmediato. */
+function revisionFor(ym){
+  var best = null;
+  state.revisions.forEach(function(r){ if(r.desde <= ym && (!best || r.desde > best.desde)) best = r; });
+  return best;
+}
+function gastoTotal(m, hip){
+  var h = (hip == null ? num(m.hipoteca) : hip);
+  return r2(num(m.comunidad)+h+num(m.luz)+num(m.extra)+num(m.seguro)+num(m.ibi)+num(m.otros));
+}
+/* El gasto de hipoteca de un mes posterior al mes de referencia SALE de la
+   revisión vigente (recibo × porcentaje de la otra persona en ese mes), no de
+   un importe guardado: así, al añadir, corregir o borrar una revisión, los
+   meses de su periodo (su capital e intereses) y todas las cifras se
+   recalculan al momento. Solo un mes corregido a mano (hipManual) conserva
+   su importe fijo. Los meses importados de la hoja traen hipManual: conservan
+   el importe real que figura en la hoja. */
+function compute(){
+  var cfg = state.config || defaultConfig();
+  var months = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; });
+  var resto = num(cfg.arrastre), pendTotal = num(cfg.anclaTotal), pendSocio = num(cfg.anclaSocio);
+  var rows = months.map(function(m){
+    var rev = revisionFor(m.mes);
+    var shareAntes = pendTotal > 0 ? pendSocio/pendTotal : 0;
+    var pctAntes = shareAntes * 100;
+    var derivedHip = null;
+    if(cfg.anclaMes && m.mes > cfg.anclaMes && rev)
+      derivedHip = r2(r2(num(rev.capital)+num(rev.intereses)) * shareAntes);
+    var effHip = (derivedHip != null && !m.hipManual) ? derivedHip : num(m.hipoteca);
+    var gt = gastoTotal(m, effHip), saldo = r2(num(m.ingreso) - gt);
+    resto = r2(resto + saldo);
+    var capSocio = 0;
+    if(cfg.anclaMes && m.mes > cfg.anclaMes && rev && effHip > 0){
+      capSocio = r2(num(rev.capital) * shareAntes);
+      pendTotal = r2(pendTotal - num(rev.capital));
+      pendSocio = r2(pendSocio - capSocio);
+      if(pendTotal < 0) pendTotal = 0; if(pendSocio < 0) pendSocio = 0;
+    }
+    return { m:m, gasto:gt, saldo:saldo, resto:resto, rev:rev, pctAntes:pctAntes, capSocio:capSocio,
+      hipoteca:effHip, derivedHip:derivedHip, hipManual:!!m.hipManual };
+  });
+  var pct = pendTotal > 0 ? (pendSocio/pendTotal)*100 : 0;
+  var lastMes = months.length ? months[months.length-1].mes : (cfg.inicio || "");
+  return { rows:rows, resto:resto, pendTotal:pendTotal, pendSocio:pendSocio, pct:pct, lastMes:lastMes };
+}
+/* Porcentaje de la otra persona justo antes del mes ym, recorriendo los meses
+   anteriores con las revisiones vigentes (misma lógica que compute()). */
+function pctAt(ym){
+  var cfg = state.config || defaultConfig();
+  var pT = num(cfg.anclaTotal), pS = num(cfg.anclaSocio);
+  if(!cfg.anclaMes || ym <= cfg.anclaMes) return pT > 0 ? pS/pT*100 : 0;
+  var ms = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; })
+    .filter(function(m){ return m.mes > cfg.anclaMes && m.mes < ym; });
+  ms.forEach(function(m){
+    var rev = revisionFor(m.mes); if(!rev || pT <= 0) return;
+    var share = pS/pT;
+    var eff = m.hipManual ? num(m.hipoteca) : r2(r2(num(rev.capital)+num(rev.intereses)) * share);
+    if(eff <= 0) return;
+    var cs = r2(num(rev.capital) * share);
+    pT = r2(pT - num(rev.capital)); pS = r2(pS - cs);
+    if(pT < 0) pT = 0; if(pS < 0) pS = 0;
+  });
+  return pT > 0 ? pS/pT*100 : 0;
+}
+/* Importe de hipoteca que la revisión vigente asigna al mes ym, o null si no
+   se puede derivar (sin revisión, sin mes de referencia o mes no posterior). */
+function derivedHipFor(ym){
+  var cfg = state.config || defaultConfig();
+  var rev = revisionFor(ym);
+  if(!rev || !cfg.anclaMes || ym <= cfg.anclaMes) return null;
+  var pct = pctAt(ym);
+  return { rev:rev, pct:pct, importe:r2(r2(num(rev.capital)+num(rev.intereses)) * pct/100) };
+}
+
+/* ================= Pestañas ================= */
+function switchTab(name){
+  activeTab = name;
+  ["resumen","meses","revisiones","configuracion"].forEach(function(t){
+    $("panel-" + t).classList.toggle("hidden", t !== name);
+    var b = $("tab-" + t); if(b) b.setAttribute("aria-selected", t === name ? "true" : "false");
+  });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.querySelectorAll(".tabbtn").forEach(function(b){
+  b.addEventListener("click", function(){ switchTab(b.getAttribute("data-tab")); });
+});
+
+/* ================= Render ================= */
+function render(){
+  var cfg = state.config || defaultConfig();
+  var c = compute();
+  document.querySelectorAll(".socioName").forEach(function(el){ el.textContent = cfg.socio || "la otra persona"; });
+  $("kSocioLab").textContent = "Pendiente de " + (cfg.socio || "la otra persona");
+  $("kTotal").textContent = fmt(c.pendTotal);
+  $("kTotalHint").textContent = cfg.anclaMes ? ("Desde " + mesLabel(cfg.anclaMes) + ": " + fmt(num(cfg.anclaTotal)) + " · préstamo inicial " + fmt(num(cfg.prestamo))) : "Configura el punto de partida en la pestaña Configuración";
+  $("kSocio").textContent = fmt(c.pendSocio);
+  $("kSocioHint").textContent = "Es el " + fmtPct(c.pct) + " del pendiente · se recalcula cada mes";
+  var restoEl = $("kResto");
+  restoEl.textContent = fmt(c.resto);
+  restoEl.className = "val" + (c.resto < 0 ? " neg" : "");
+  $("kRestoHint").textContent = c.resto < 0 ? "Descuadre a recuperar ingresando de más cada mes" : "Sin descuadre: ingresos y gastos van equilibrados";
+  var nextMes = c.lastMes ? addMonths(c.lastMes, 1) : "";
+  var rev = nextMes ? revisionFor(nextMes) : (state.revisions.length ? state.revisions[state.revisions.length-1] : null);
+  if(rev){
+    var tot = r2(num(rev.capital)+num(rev.intereses));
+    $("kRecibo").textContent = fmt(tot);
+    $("kReciboHint").textContent = "Capital " + fmt(num(rev.capital)) + " + intereses " + fmt(num(rev.intereses)) + " · en vigor desde " + mesLabel(rev.desde) + " · parte de " + (cfg.socio||"") + ": " + fmt(r2(tot * c.pct/100));
+  } else { $("kRecibo").textContent = "Sin revisión"; $("kReciboHint").textContent = "Crea la primera revisión en la pestaña Revisiones"; }
+
+  renderRevisions(c);
+  renderMonths(c);
+  fillConfigForm();
+}
+
+/* Revisiones: tabla, una fila por revisión, la más reciente arriba */
+function renderRevisions(c){
+  var cfg = state.config || defaultConfig();
+  var rl = $("revList");
+  if(!state.revisions.length){ rl.innerHTML = '<p class="sub">Todavía no hay revisiones. Crea la primera con el botón «Añadir revisión».</p>'; return; }
+  var socio = esc(cfg.socio || "la otra persona");
+  var rows = state.revisions.slice().sort(function(a,b){ return a.desde<b.desde?1:-1; }).map(function(r){
+    var tot = r2(num(r.capital)+num(r.intereses));
+    var parte = r2(tot * c.pct/100), capParte = r2(num(r.capital) * c.pct/100);
+    var nMeses = state.months.filter(function(m){ var rv = revisionFor(m.mes); return rv && rv.id === r.id; }).length;
+    return '<tr><td>' + mesLabel(r.desde) + '</td>' +
+      '<td>' + fmt(num(r.capital)) + '</td><td>' + fmt(num(r.intereses)) + '</td><td>' + fmt(tot) + '</td>' +
+      '<td>' + fmt(parte) + '</td><td>' + fmt(capParte) + '</td><td>' + nMeses + '</td>' +
+      '<td><span class="cellbtns"><button class="btn secondary small" type="button" data-editrev="' + r.id + '">Editar</button>' +
+      '<button class="btn danger small" type="button" data-delrev="' + r.id + '">Eliminar</button></span></td></tr>';
+  }).join("");
+  var gapNote = "";
+  if(state.months.length){
+    var firstMes = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; })[0].mes;
+    var firstRev = state.revisions.slice().sort(function(a,b){ return a.desde < b.desde ? -1 : 1; })[0].desde;
+    if(firstMes < firstRev) gapNote = '<p class="sub" style="margin-top:8px">Hay meses anteriores a la primera revisión (' + mesLabel(firstRev) + '): esos meses no tienen revisión asociada, así que su importe de hipoteca es el que figure en cada mes.</p>';
+  }
+  rl.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>' +
+    '<th>Desde</th><th>Capital</th><th>Intereses</th><th>Recibo</th>' +
+    '<th>Parte de ' + socio + '</th><th>Su capital</th><th>Meses</th><th></th>' +
+    '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="sub" style="margin-top:8px">La parte y el capital de ' + socio + ' se calculan con su porcentaje actual (' + fmtPct(c.pct) + '). La columna «Meses» cuenta los meses registrados a los que se aplica cada revisión.</p>' + gapNote;
+}
+
+/* Meses: tabla, una fila por mes y una columna por dato, el último mes arriba */
+function renderMonths(c){
+  var cfg = state.config || defaultConfig();
+  var wrap = $("monthsWrap");
+  if(!c.rows.length){ wrap.innerHTML = '<p class="sub" style="margin-top:14px">Todavía no hay meses. Añade el primero con el botón «Añadir mes».</p>'; return; }
+  var socio = esc(cfg.socio || "la otra persona");
+  var anyManual = c.rows.some(function(r){ return r.hipManual && r.derivedHip != null && Math.abs(r.hipoteca - r.derivedHip) >= 0.005; });
+  var rows = c.rows.slice().reverse().map(function(r){
+    var revTxt = r.rev ? fmt(r2(num(r.rev.capital)+num(r.rev.intereses))) : "—";
+    var hipMark = (r.hipManual && r.derivedHip != null && Math.abs(r.hipoteca - r.derivedHip) >= 0.005) ? " *" : "";
+    return '<tr><td>' + mesLabel(r.m.mes) + '</td>' +
+      '<td>' + fmt(num(r.m.ingreso)) + '</td><td>' + fmt(num(r.m.comunidad)) + '</td>' +
+      '<td>' + fmt(r.hipoteca) + hipMark + '</td><td>' + fmt(num(r.m.luz)) + '</td>' +
+      '<td>' + fmt(num(r.m.extra)) + '</td><td>' + fmt(num(r.m.seguro)) + '</td>' +
+      '<td>' + fmt(num(r.m.ibi)) + '</td><td>' + fmt(num(r.m.otros)) + '</td>' +
+      '<td>' + fmt(r.gasto) + '</td>' +
+      '<td class="' + (r.saldo<0?'neg':'pos') + '">' + (r.saldo>=0?'+':'') + fmt(r.saldo) + '</td>' +
+      '<td>' + fmt(r.resto) + '</td><td>' + revTxt + '</td><td>' + fmt(r.capSocio) + '</td>' +
+      '<td style="white-space:normal;min-width:120px">' + esc(r.m.nota || "") + '</td>' +
+      '<td><span class="cellbtns"><button class="btn secondary small" type="button" data-editmes="' + r.m.mes + '">Editar</button>' +
+      '<button class="btn danger small" type="button" data-delmes="' + r.m.mes + '">Borrar</button></span></td></tr>';
+  }).join("");
+  wrap.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>' +
+    '<th>Mes</th><th>Ingreso ' + socio + '</th><th>Comunidad</th><th>Hipoteca</th><th>Luz</th>' +
+    '<th>Extra</th><th>Seguro</th><th>IBI</th><th>Otros</th><th>Gastos</th><th>Saldo</th>' +
+    '<th>Resto</th><th>Recibo rev.</th><th>Su capital</th><th>Nota</th><th></th>' +
+    '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    (anyManual ? '<p class="sub" style="margin-top:8px">* Importe de hipoteca editado a mano en ese mes: queda fijo y no sigue a la revisión vigente.</p>' : '');
+}
+
+function fillConfigForm(){
+  var cfg = state.config || defaultConfig();
+  var map = { cfgNombre:"nombre", cfgSocio:"socio", cfgPrestamo:"prestamo", cfgInicio:"inicio", cfgFin:"fin", cfgAportacion:"aportacion", cfgDerrama:"derrama", cfgDerramaHasta:"derramaHasta", cfgSeguro:"seguroAnual", cfgArrastre:"arrastre", cfgAnclaMes:"anclaMes", cfgAnclaTotal:"anclaTotal", cfgAnclaSocio:"anclaSocio" };
+  Object.keys(map).forEach(function(id){
+    var el = $(id); if(document.activeElement === el) return;
+    el.value = cfg[map[id]] == null ? "" : cfg[map[id]];
+  });
+}
+
+/* ================= Persistencia (Firestore) =================
+   Reglas que arreglan el «entro y salgo y está todo vacío»:
+   1. Cada cambio se aplica PRIMERO al estado local y se pinta al momento
+      (así el recálculo nunca depende de que vuelva el eco de Firestore).
+   2. Ninguna escritura se descarta en silencio: si Firebase aún no está
+      listo, la escritura espera a que lo esté en vez de perderse.
+   3. La persistencia sin conexión de Firestore está activada: lo guardado
+      queda en el dispositivo aunque se cierre la app, y se sincroniza
+      solo cuando vuelve la conexión.
+   4. El indicador de guardado NO cuenta «cambios pendientes»: muestra la
+      fecha y hora del último guardado que el servidor ha confirmado, para
+      que se vea de un vistazo si la app está guardando de verdad. Mientras
+      una escritura está en curso pone «Guardando…» y, en cuanto Firestore
+      la confirma, pasa a la hora de ese guardado. */
+function fmtGuardado(d){
+  if(!d) return "";
+  return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
+         d.toLocaleTimeString("es-ES", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+}
+function setSaveState(){
+  var dot = $("saveDot"), txt = $("saveTxt");
+  if(!dot || !txt) return;
+  if(preview){ dot.className = "dot wait"; txt.textContent = "Vista previa: no se guarda nada"; return; }
+  if(!fbReady){ dot.className = "dot off"; txt.textContent = "Sin conexión con Firebase: los cambios se guardarán en cuanto conecte"; return; }
+  if(pendingWrites > 0){ dot.className = "dot wait"; txt.textContent = "Guardando…"; return; }
+  dot.className = "dot on";
+  txt.textContent = lastSavedAt ? ("Guardado · " + fmtGuardado(lastSavedAt)) : "Todo guardado y sincronizado";
+}
+function trackWrite(p, errMsg){
+  pendingWrites++; setSaveState();
+  return Promise.resolve(p).then(function(){
+    pendingWrites = Math.max(0, pendingWrites - 1);
+    lastSavedAt = new Date();
+    setSaveState();
+  }).catch(function(e){
+    pendingWrites = Math.max(0, pendingWrites - 1);
+    setSaveState();
+    toast(errMsg + ": " + e.message + " · El cambio sigue visible aquí; se reintentará al sincronizar.");
+  });
+}
+function whenReady(){
+  if(fbReady && db) return Promise.resolve();
+  return new Promise(function(resolve){
+    var n = 0;
+    var iv = setInterval(function(){
+      n++;
+      if((fbReady && db) || n > 150){ clearInterval(iv); resolve(); }
+    }, 100);
+  });
+}
+function userDoc(){ return db.collection("users").doc(uid); }
+function cleanMonth(m){
+  return { ingreso:num(m.ingreso), comunidad:num(m.comunidad), hipoteca:num(m.hipoteca), hipManual:!!m.hipManual, luz:num(m.luz), extra:num(m.extra), seguro:num(m.seguro), ibi:num(m.ibi), otros:num(m.otros), nota:m.nota||"" };
+}
+function saveMain(){
+  if(preview || !uid) return Promise.resolve();
+  var payload = { config: state.config, revisions: state.revisions, updatedAt: Date.now() };
+  return trackWrite(whenReady().then(function(){
+    if(!db) throw new Error("Firebase no disponible");
+    suppressDocSnap = true;
+    return userDoc().set(payload, { merge: true });
+  }), "Error al guardar");
+}
+function saveMonth(m){
+  if(preview || !uid) return Promise.resolve();
+  var ym = m.mes, clean = cleanMonth(m);
+  return trackWrite(whenReady().then(function(){
+    if(!db) throw new Error("Firebase no disponible");
+    return userDoc().collection("meses").doc(ym).set(clean);
+  }), "Error al guardar el mes");
+}
+function deleteMonthRemote(ym){
+  if(preview || !uid) return Promise.resolve();
+  return trackWrite(whenReady().then(function(){
+    if(!db) throw new Error("Firebase no disponible");
+    return userDoc().collection("meses").doc(ym).delete();
+  }), "Error al borrar el mes");
+}
+function importRemote(s){
+  if(preview || !uid) return Promise.resolve();
+  return trackWrite(whenReady().then(function(){
+    if(!db) throw new Error("Firebase no disponible");
+    suppressDocSnap = true;
+    var promises = [userDoc().set({ config: s.config, revisions: s.revisions, updatedAt: Date.now() })];
+    s.months.forEach(function(m){
+      promises.push(userDoc().collection("meses").doc(m.mes).set(cleanMonth(m)));
     });
-  </script>
-
-  <script>
-    let currentUser = localStorage.getItem('hipoteca_user') || '';
-    let unsubscribeSnapshot = null;
-    let appState = {
-      capital: 180000,
-      rate: 2.5,
-      payments: []
-    };
-    let isRemoteUpdate = false;
-
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.style.display = 'block';
-      setTimeout(() => t.style.display = 'none', 3000);
+    /* Borra en remoto los meses locales que la importación ya no trae */
+    return Promise.all(promises);
+  }), "Error al importar");
+}
+function subscribe(){
+  if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths();
+  unsubDoc = userDoc().onSnapshot(function(snap){
+    /* Confirmación del servidor: cuando Firestore avisa de que ya no queda
+       ninguna escritura pendiente, el guardado queda fechado con la hora de
+       esa confirmación y el indicador pasa a «Guardado · fecha, hora». Lo
+       mismo vale para la primera sincronización al entrar: los datos están
+       al día a esa hora. */
+    if(snap.metadata && !snap.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; setSaveState(); }
+    if(suppressDocSnap){ suppressDocSnap = false; return; }
+    if(!snap.exists){
+      if(!state.config){ state.config = defaultConfig(); }
+      if(!state.revisions) state.revisions = [];
+      userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: Date.now() });
+      render(); setSaveState();
+      return;
     }
+    var d = snap.data() || {};
+    /* Si hay escrituras locales pendientes, el estado local manda: el eco
+       de Firestore podría ser anterior al último cambio y lo pisaría. */
+    if(pendingWrites > 0) return;
+    state.config = Object.assign(defaultConfig(), d.config || {});
+    state.revisions = d.revisions || [];
+    render(); setSaveState();
+  }, function(e){ toast("Error de sincronización: " + e.message); });
+  unsubMonths = userDoc().collection("meses").onSnapshot(function(qs){
+    if(qs.metadata && !qs.metadata.hasPendingWrites){ if(pendingWrites > 0 || !lastSavedAt) lastSavedAt = new Date(); pendingWrites = 0; setSaveState(); }
+    if(pendingWrites > 0) return;
+    var arr = [];
+    qs.forEach(function(doc){ var d = doc.data(); d.mes = doc.id; arr.push(d); });
+    state.months = arr;
+    render(); setSaveState();
+  }, function(e){ toast("Error de sincronización: " + e.message); });
+}
 
-    function initAppReady() {
-      if (currentUser) {
-        document.getElementById('auth-view').style.display = 'none';
-        document.getElementById('app-view').style.display = 'block';
-        document.getElementById('current-user-display').textContent = currentUser;
-        startFirestoreSync(currentUser);
-      } else {
-        document.getElementById('auth-view').style.display = 'block';
-        document.getElementById('app-view').style.display = 'none';
-      }
+/* ================= Ventana flotante: mes ================= */
+var editingMes = null; /* mes original si se está editando; null si es nuevo */
+function newMonthData(ym){
+  var cfg = state.config || defaultConfig();
+  var c = compute();
+  var last = c.rows.length ? c.rows[c.rows.length-1].m : null;
+  var d = derivedHipFor(ym);
+  return { mes: ym, ingreso: num(cfg.aportacion), comunidad: last ? num(last.comunidad) : 0,
+    hipoteca: d ? d.importe : 0, hipManual: false, luz: 0,
+    extra: (cfg.derramaHasta && ym <= cfg.derramaHasta) ? num(cfg.derrama) : 0,
+    seguro: 0, ibi: 0, otros: 0, nota: "" };
+}
+var monthHipAuto = true; /* el importe de hipoteca del formulario sigue a la revisión vigente */
+function openMonthModal(data, isEdit){
+  editingMes = isEdit ? data.mes : null;
+  monthHipAuto = !data.hipManual;
+  $("monthModalTitle").textContent = isEdit ? ("Editar " + mesLabel(data.mes)) : "Añadir mes";
+  $("mMes").value = data.mes || "";
+  $("mMes").disabled = !!isEdit;
+  $("mIngreso").value = num(data.ingreso); $("mComunidad").value = num(data.comunidad);
+  $("mHipoteca").value = num(data.hipoteca); $("mLuz").value = num(data.luz);
+  $("mExtra").value = num(data.extra); $("mSeguro").value = num(data.seguro);
+  $("mIbi").value = num(data.ibi); $("mOtros").value = num(data.otros);
+  $("mNota").value = data.nota || "";
+  $("monthErr").style.display = "none";
+  updateMonthPreview();
+  $("monthModal").classList.remove("hidden");
+}
+function closeMonthModal(){ $("monthModal").classList.add("hidden"); editingMes = null; }
+function monthFromModal(){
+  return { mes: $("mMes").value, ingreso: num($("mIngreso").value), comunidad: num($("mComunidad").value),
+    hipoteca: num($("mHipoteca").value), hipManual: !monthHipAuto, luz: num($("mLuz").value), extra: num($("mExtra").value),
+    seguro: num($("mSeguro").value), ibi: num($("mIbi").value), otros: num($("mOtros").value),
+    nota: $("mNota").value.trim() };
+}
+function updateMonthPreview(){
+  var ym = $("mMes").value;
+  var d = ym ? derivedHipFor(ym) : null;
+  /* Si el importe sigue a la revisión, al cambiar de mes se trae el de la
+     revisión que toque en el nuevo mes. */
+  if(d && monthHipAuto) $("mHipoteca").value = d.importe;
+  var m = monthFromModal();
+  $("mRevBtnRow").classList.toggle("hidden", !(d && !monthHipAuto));
+  if(!m.mes){ $("mPreview").innerHTML = ""; return; }
+  var gt = gastoTotal(m), saldo = r2(num(m.ingreso) - gt);
+  var rev = revisionFor(m.mes);
+  var socio = (state.config && state.config.socio) || "la otra persona";
+  var html = "Gastos: <b>" + fmt(gt) + "</b> · saldo del mes: <b>" + (saldo>=0?"+":"") + fmt(saldo) + "</b>";
+  if(d){
+    html += "<br><span class='sub'>Revisión vigente desde " + mesLabel(d.rev.desde) + ": capital " + fmt(num(d.rev.capital)) +
+      " + intereses " + fmt(num(d.rev.intereses)) + " = recibo " + fmt(r2(num(d.rev.capital)+num(d.rev.intereses))) +
+      " · parte de " + esc(socio) + " (" + fmtPct(d.pct) + "): <b>" + fmt(d.importe) + "</b>" +
+      (monthHipAuto ? " · el importe de hipoteca sigue a la revisión: si la revisión cambia, este mes se recalcula solo"
+                    : " · importe editado a mano: queda fijo y no cambiará si cambia la revisión") + "</span>";
+  } else if(rev){
+    html += "<br><span class='sub'>Hay revisión vigente (recibo " + fmt(r2(num(rev.capital)+num(rev.intereses))) + " desde " + mesLabel(rev.desde) + "), pero este mes no es posterior al mes de referencia: su importe de hipoteca no se deriva de la revisión.</span>";
+  } else {
+    html += "<br><span class='sub'>Sin revisión vigente en este mes: el importe de hipoteca es el que escribas.</span>";
+  }
+  $("mPreview").innerHTML = html;
+}
+$("mHipoteca").addEventListener("input", function(){
+  var d = derivedHipFor($("mMes").value);
+  monthHipAuto = !!(d && Math.abs(num($("mHipoteca").value) - d.importe) < 0.005);
+});
+$("btnUseRev").addEventListener("click", function(){
+  var d = derivedHipFor($("mMes").value);
+  if(!d) return;
+  monthHipAuto = true;
+  $("mHipoteca").value = d.importe;
+  updateMonthPreview();
+});
+["mMes","mIngreso","mComunidad","mHipoteca","mLuz","mExtra","mSeguro","mIbi","mOtros"].forEach(function(id){
+  $(id).addEventListener("input", updateMonthPreview);
+});
+$("btnCancelMonth").addEventListener("click", closeMonthModal);
+$("monthModal").addEventListener("click", function(ev){ if(ev.target === $("monthModal")) closeMonthModal(); });
+$("btnSaveMonth").addEventListener("click", function(){
+  var m = monthFromModal();
+  var err = $("monthErr");
+  if(!m.mes){ err.textContent = "Elige el mes."; err.style.display = "block"; return; }
+  if(!editingMes && state.months.some(function(x){ return x.mes === m.mes; })){
+    err.textContent = "Ese mes ya existe: " + mesLabel(m.mes) + ". Edítalo desde la lista."; err.style.display = "block"; return;
+  }
+  if(state.config && state.config.fin && m.mes > state.config.fin){
+    err.textContent = "Ese mes pasa de la última cuota prevista (" + mesLabel(state.config.fin) + ")."; err.style.display = "block"; return;
+  }
+  /* 1) Estado local + recálculo inmediato */
+  if(editingMes){
+    var idx = state.months.findIndex(function(x){ return x.mes === editingMes; });
+    if(idx >= 0) state.months[idx] = m; else state.months.push(m);
+  } else state.months.push(m);
+  render();
+  closeMonthModal();
+  /* 2) Guardado en Firebase (ya no se pierde si aún está conectando) */
+  if(preview){ toast("Vista previa: mes aplicado sin guardar"); return; }
+  saveMonth(m).then(function(){ toast("Mes guardado: " + mesLabel(m.mes)); });
+});
+$("btnAddMonth").addEventListener("click", function(){
+  var c = compute();
+  var ym = c.lastMes ? addMonths(c.lastMes, 1) : (state.config && state.config.inicio ? state.config.inicio : "");
+  if(!ym){ toast("Configura primero el primer mes en la pestaña Configuración"); switchTab("configuracion"); return; }
+  if(state.months.some(function(x){ return x.mes === ym; })) ym = addMonths(ym, 1);
+  openMonthModal(newMonthData(ym), false);
+});
+
+/* ================= Ventana flotante: revisión ================= */
+var editingRevId = null;
+function openRevModal(r){
+  editingRevId = r ? r.id : null;
+  $("revModalTitle").textContent = r ? ("Editar revisión desde " + mesLabel(r.desde)) : "Añadir revisión";
+  $("rDesde").value = r ? r.desde : "";
+  $("rDesde").disabled = !!r;
+  $("rCap").value = r ? num(r.capital) : "";
+  $("rInt").value = r ? num(r.intereses) : "";
+  $("revErr").style.display = "none";
+  updateRevPreviewModal();
+  $("revModal").classList.remove("hidden");
+}
+function closeRevModal(){ $("revModal").classList.add("hidden"); editingRevId = null; }
+function updateRevPreviewModal(){
+  var cap = num($("rCap").value), inte = num($("rInt").value), desde = $("rDesde").value;
+  var c = compute();
+  if(cap || inte){
+    var tot = r2(cap+inte);
+    var extra = "";
+    if(desde){
+      var later = state.revisions.filter(function(r){ return r.desde > desde && r.id !== editingRevId; })
+        .map(function(r){ return r.desde; }).sort()[0] || null;
+      var n = state.months.filter(function(m){ return m.mes >= desde && (!later || m.mes < later); }).length;
+      extra = " · se aplica a " + n + " mes" + (n === 1 ? "" : "es") + " registrado" + (n === 1 ? "" : "s") + ": al guardar, su gasto de hipoteca y los pendientes se recalculan con este capital e intereses (salvo meses editados a mano)";
     }
+    $("rPreview").innerHTML = "Recibo total: <b>" + fmt(tot) + "</b> · parte de " + esc((state.config||{}).socio||"") + " al % actual (" + fmtPct(c.pct) + "): <b>" + fmt(r2(tot*c.pct/100)) + "</b>" + (desde ? " · desde " + mesLabel(desde) : "") + extra;
+  } else $("rPreview").innerHTML = "";
+}
+["rCap","rInt","rDesde"].forEach(function(id){ $(id).addEventListener("input", updateRevPreviewModal); });
+$("btnCancelRev").addEventListener("click", closeRevModal);
+$("revModal").addEventListener("click", function(ev){ if(ev.target === $("revModal")) closeRevModal(); });
+$("btnAddRev").addEventListener("click", function(){ openRevModal(null); });
+$("btnSaveRev").addEventListener("click", function(){
+  var desde = $("rDesde").value, cap = num($("rCap").value), inte = num($("rInt").value);
+  var err = $("revErr");
+  if(!desde){ err.textContent = "Elige el mes en que entra en vigor."; err.style.display = "block"; return; }
+  if(cap <= 0 && inte <= 0){ err.textContent = "Introduce capital e intereses del recibo."; err.style.display = "block"; return; }
+  /* 1) Estado local + recálculo inmediato */
+  if(editingRevId){
+    state.revisions = state.revisions.map(function(r){ return r.id === editingRevId ? { id:r.id, desde:r.desde, capital:cap, intereses:inte } : r; });
+  } else {
+    state.revisions = state.revisions.filter(function(r){ return r.desde !== desde; });
+    state.revisions.push({ id: "r" + Date.now(), desde: desde, capital: cap, intereses: inte });
+  }
+  render();
+  closeRevModal();
+  /* 2) Guardado */
+  if(preview){ toast("Vista previa: revisión aplicada sin guardar"); return; }
+  saveMain().then(function(){ toast("Revisión guardada desde " + mesLabel(desde) + ": meses y pendientes recalculados"); });
+});
 
-    async function handleAuthLogin() {
-      const email = document.getElementById('user-email').value.trim().toLowerCase();
-      const pwd = document.getElementById('user-pwd').value.trim();
-      if (!email) {
-        showToast('Introduce un correo electrónico');
-        return;
-      }
-      currentUser = email;
-      localStorage.setItem('hipoteca_user', currentUser);
-      showToast('¡Sesión iniciada como ' + currentUser + '!');
-      initAppReady();
+/* ================= Borrados con recálculo inmediato ================= */
+document.addEventListener("click", function(ev){
+  var b = ev.target.closest("button"); if(!b) return;
+  if(b.hasAttribute("data-editmes")){
+    var em = state.months.find(function(x){ return x.mes === b.getAttribute("data-editmes"); });
+    if(em) openMonthModal(Object.assign({}, em), true);
+  }
+  if(b.hasAttribute("data-editrev")){
+    var er = state.revisions.find(function(r){ return r.id === b.getAttribute("data-editrev"); });
+    if(er) openRevModal(er);
+  }
+  if(b.hasAttribute("data-delmes")){
+    var ym = b.getAttribute("data-delmes");
+    askConfirm("¿Borrar el mes de " + mesLabel(ym) + "? Todas las cifras se recalcularán al momento sin ese mes.", function(){
+      /* Local primero: el recálculo se ve al instante, no cuando vuelva Firestore */
+      state.months = state.months.filter(function(x){ return x.mes !== ym; });
+      render();
+      if(preview){ toast("Vista previa: mes borrado sin guardar"); return; }
+      deleteMonthRemote(ym).then(function(){ toast("Mes borrado y cifras recalculadas"); });
+    });
+  }
+  if(b.hasAttribute("data-delrev")){
+    var id = b.getAttribute("data-delrev");
+    var rv = state.revisions.find(function(r){ return r.id === id; });
+    askConfirm("¿Eliminar la revisión desde " + (rv ? mesLabel(rv.desde) : "") + "? Los pendientes y los meses nuevos se recalcularán al momento con las revisiones que queden.", function(){
+      state.revisions = state.revisions.filter(function(r){ return r.id !== id; });
+      render();
+      if(preview){ toast("Vista previa: revisión eliminada sin guardar"); return; }
+      saveMain().then(function(){ toast("Revisión eliminada y cifras recalculadas"); });
+    });
+  }
+});
+
+/* ================= Importación ================= */
+function parseImport(j){
+  if(j.config && j.months){ /* formato de esta app */
+    return { config: Object.assign(defaultConfig(), j.config), revisions: j.revisions || [],
+      months: (j.months||[]).map(function(m){ return { mes:m.mes, ingreso:num(m.ingreso), comunidad:num(m.comunidad), hipoteca:num(m.hipoteca), hipManual:!!m.hipManual, luz:num(m.luz), extra:num(m.extra), seguro:num(m.seguro), ibi:num(m.ibi), otros:num(m.otros), nota:m.nota||"" }; }) };
+  }
+  if(j.meses && j.hipoteca){ /* formato extracción de la hoja */
+    var cfg = defaultConfig();
+    cfg.nombre = j.hipoteca.nombre || cfg.nombre;
+    cfg.socio = j.socio || j.laura || cfg.socio;
+    cfg.prestamo = num(j.hipoteca.prestamo_inicial);
+    cfg.inicio = (j.hipoteca.fecha_prestamo || "").slice(0,7);
+    cfg.fin = j.hipoteca.ultima_cuota || "";
+    if(j.aportacion_mensual_laura) cfg.aportacion = num(j.aportacion_mensual_laura.actual);
+    if(j.extra){ cfg.derrama = num(j.extra.importe_mensual); cfg.derramaHasta = j.extra.hasta || ""; }
+    if(j.hipoteca.resumen_actual){ cfg.anclaMes = (j.hipoteca.resumen_actual.fecha||"").slice(0,7); cfg.anclaTotal = num(j.hipoteca.resumen_actual.hipoteca_pendiente); cfg.anclaSocio = num(j.hipoteca.resumen_actual.pendiente_laura); }
+    var months = j.meses.map(function(m){
+      var g = m.gastos || {}, seg = num(g["Seguro"]), nota = "";
+      if(g["Extra+Seguro"] != null){ seg = num(g["Extra+Seguro"]); nota = "En la hoja figura como «Extra+Seguro» conjunto."; }
+      return { mes:m.mes, ingreso:num(m.ingreso_total), comunidad:num(g["Comunidad"]), hipoteca:num(g["Hipoteca"]), hipManual:true, luz:num(g["Luz"]), extra:num(g["Extra"]), seguro:seg, ibi:num(g["IBI"]), otros:0, nota:nota };
+    });
+    /* Ajuste de arrastre: diferencia entre la suma de meses y el resto final de la hoja.
+       OJO: solo se importa el arrastre; los pendientes y el resto NO se copian del
+       resumen del JSON: se recalculan siempre desde los meses y las revisiones. */
+    if(j.hipoteca.resumen_actual){
+      var suma = months.reduce(function(t,m){ return t + num(m.ingreso) - gastoTotal(m); }, 0);
+      cfg.arrastre = r2(num(j.hipoteca.resumen_actual.resto_dinero_cuenta) - suma);
     }
+    /* Las revisiones de la hoja vienen en pestañas anuales («Desde 11/AAAA») con
+       tres periodos por año hipotecario (dic–ene, feb–jul y ago–nov). Algunos
+       periodos traen el año de inicio mal copiado de una pestaña a otra (p. ej.
+       «02/2023-07-07/2025» dentro de la pestaña de 2025): el año correcto se
+       deduce de la pestaña (diciembre es del año de la pestaña; los demás
+       meses, del siguiente). Sin esta corrección, esas revisiones chocaban
+       con la de otro año, se descartaban como duplicadas y faltaban meses
+       enteros de recibo. Si dos filas acaban en el mismo mes, manda la que
+       trae el total real frente a la que trae el total por fórmula. */
+    var revMap = {};
+    (j.revisiones_recibo||[]).forEach(function(r){
+      if(r.capital_por_recibo == null || num(r.capital_por_recibo) <= 0) return;
+      var pm = /(\d{1,2})\/(\d{4})/.exec(r.periodo || "");
+      if(!pm) return;
+      var mesNum = parseInt(pm[1], 10), anio = parseInt(pm[2], 10);
+      var tabM = /(\d{4})/.exec(r.tab || "");
+      if(tabM){ var ty = parseInt(tabM[1], 10); anio = (mesNum === 12) ? ty : ty + 1; }
+      var desde = anio + "-" + String(mesNum).padStart(2, "0");
+      var entry = { id:"imp" + desde, desde:desde, capital:num(r.capital_por_recibo), intereses:num(r.intereses_por_recibo), formula:!!r.total_es_formula };
+      var prev = revMap[desde];
+      if(!prev || (prev.formula && !entry.formula)) revMap[desde] = entry;
+    });
+    var revs = Object.keys(revMap).sort().map(function(k){ var e = revMap[k]; delete e.formula; return e; });
+    return { config:cfg, revisions:revs, months:months };
+  }
+  throw new Error("formato de archivo no reconocido");
+}
 
-    function handleLogout() {
-      if (unsubscribeSnapshot) unsubscribeSnapshot();
-      localStorage.removeItem('hipoteca_user');
-      currentUser = '';
-      window.location.reload();
+/* Confirmación dentro de la página (sin diálogos del navegador) */
+var confirmCb = null;
+function askConfirm(msg, cb){
+  $("confirmMsg").textContent = msg; confirmCb = cb;
+  $("confirmBox").classList.remove("hidden");
+}
+$("confirmYes").addEventListener("click", function(){ $("confirmBox").classList.add("hidden"); if(confirmCb){ var cb = confirmCb; confirmCb = null; cb(); } });
+$("confirmNo").addEventListener("click", function(){ $("confirmBox").classList.add("hidden"); confirmCb = null; });
+$("confirmBox").addEventListener("click", function(ev){ if(ev.target === $("confirmBox")){ $("confirmBox").classList.add("hidden"); confirmCb = null; } });
+document.addEventListener("keydown", function(ev){
+  if(ev.key === "Escape"){ closeMonthModal(); closeRevModal(); $("confirmBox").classList.add("hidden"); confirmCb = null; }
+});
+
+/* ================= Arranque / Auth ================= */
+function showApp(email, isPreview){
+  $("authView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  $("tabbar").classList.remove("hidden");
+  $("userEmail").textContent = isPreview ? "Vista previa · datos de ejemplo" : email;
+  $("seedBanner").innerHTML = isPreview ? '<div class="note">Estás viendo datos de ejemplo inventados. Entra con tu cuenta para trabajar con tu hipoteca real y que se sincronice entre tus dispositivos.</div>' : "";
+  /* El control de importación es HTML fijo de la pestaña Configuración
+     (id «importFile»); su manejador se registra una sola vez en la
+     sección de eventos, no aquí, para que exista siempre en la página. */
+  $("avisosHoja").innerHTML = "";
+  switchTab("resumen");
+  render();
+  setSaveState();
+}
+function showAuth(){
+  $("appView").classList.add("hidden");
+  $("tabbar").classList.add("hidden");
+  $("authView").classList.remove("hidden");
+}
+function authError(e){
+  var msgs = { "auth/invalid-credential":"Correo o contraseña incorrectos.", "auth/user-not-found":"No existe una cuenta con ese correo. Usa «Crear cuenta nueva».", "auth/wrong-password":"Contraseña incorrecta.", "auth/email-already-in-use":"Ese correo ya tiene cuenta. Pulsa «Entrar».", "auth/weak-password":"La contraseña debe tener al menos 6 caracteres.", "auth/invalid-email":"Ese correo no parece válido.", "auth/unauthorized-domain":"Este origen no está autorizado en Firebase. Abre la app desde su dirección publicada, no desde un archivo descargado.", "auth/operation-not-supported-in-this-environment":"El inicio de sesión necesita una página segura (https). Abre la app desde su dirección publicada, no desde un archivo descargado.", "auth/network-request-failed":"Sin conexión con Firebase. Comprueba tu red; si tu navegador bloquea anuncios y rastreadores en modo estricto, desactívalo para esta página." };
+  var el = $("authErr"); el.textContent = msgs[e.code] || ("Error: " + e.message); el.style.display = "block";
+}
+
+/* ============ Carga del SDK de Firebase con reintentos y servidores espejo ============ */
+var FB_FILES = ["firebase-app-compat", "firebase-auth-compat", "firebase-firestore-compat"];
+var FB_SOURCES = [
+  function(f){ return "https://www.gstatic.com/firebasejs/10.12.2/" + f + ".js"; },
+  function(f){ return "https://cdn.jsdelivr.net/npm/firebase@10.12.2/" + f + ".js"; },
+  function(f){ return "https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/" + f + ".min.js"; }
+];
+function loadOneScript(url, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    var done = false;
+    var timer = setTimeout(function(){ finish(false); }, timeoutMs);
+    function finish(ok){
+      if(done) return; done = true; clearTimeout(timer);
+      s.onload = s.onerror = null;
+      if(ok) resolve();
+      else { if(s.parentNode) s.parentNode.removeChild(s); reject(new Error("No se pudo cargar " + url)); }
     }
-
-    function startFirestoreSync(userEmail) {
-      if (!window.fb) {
-        setTimeout(() => startFirestoreSync(userEmail), 500);
-        return;
-      }
-      const { db, doc, onSnapshot, setDoc, getDoc } = window.fb;
-      const docRef = doc(db, 'users', userEmail);
-
-      // Check / init document
-      getDoc(docRef).then(snap => {
-        if (!snap.exists()) {
-          setDoc(docRef, { state: appState, updatedAt: Date.now() });
-        }
+    s.onload = function(){ finish(true); };
+    s.onerror = function(){ finish(false); };
+    s.src = url;
+    document.head.appendChild(s);
+  });
+}
+function loadFirebaseSdk(){
+  var chain = Promise.reject(new Error("sin intentos"));
+  FB_SOURCES.forEach(function(src){
+    chain = chain.catch(function(){
+      var p = Promise.resolve();
+      FB_FILES.forEach(function(f){
+        p = p.then(function(){ return loadOneScript(src(f), 10000); });
       });
-
-      // Realtime listener
-      unsubscribeSnapshot = onSnapshot(docRef, docSnap => {
-        if (docSnap.exists() && !isRemoteUpdate) {
-          const data = docSnap.data();
-          if (data && data.state) {
-            isRemoteUpdate = true;
-            appState = data.state;
-            renderUI();
-            isRemoteUpdate = false;
-            showToast('🔄 Sincronizado en tiempo real desde la nube');
-          }
-        }
+      return p.then(function(){
+        if(typeof firebase === "undefined" || !firebase.initializeApp) throw new Error("SDK incompleto");
       });
-    }
-
-    function triggerSave() {
-      if (isRemoteUpdate || !currentUser || !window.fb) return;
-      appState.capital = Number(document.getElementById('inp-capital').value) || 0;
-      appState.rate = Number(document.getElementById('inp-rate').value) || 0;
-
-      document.getElementById('lbl-capital').textContent = appState.capital.toLocaleString() + ' €';
-      document.getElementById('lbl-rate').textContent = appState.rate + ' %';
-
-      const { db, doc, setDoc } = window.fb;
-      setDoc(doc(db, 'users', currentUser), {
-        state: appState,
-        updatedAt: Date.now()
-      }).catch(err => console.error(err));
-    }
-
-    function addPayment() {
-      const name = document.getElementById('inp-payment-name').value.trim();
-      const amount = Number(document.getElementById('inp-payment-amount').value) || 0;
-      if (!name || amount <= 0) {
-        showToast('Introduce concepto y importe válidos');
-        return;
+    });
+  });
+  return chain;
+}
+function bootFirebase(){
+  if(fbLoadState === "loading") return;
+  if(typeof firebase !== "undefined" && firebase.initializeApp){ initFirebase(); return; }
+  fbLoadState = "loading";
+  $("fbWarn").style.display = "none";
+  $("connDot").className = "dot"; $("connTxt").textContent = "Conectando con Firebase…";
+  var round = function(n){
+    return loadFirebaseSdk().catch(function(e){
+      if(n < 2){
+        return new Promise(function(res){ setTimeout(res, 1500); }).then(function(){ return round(n + 1); });
       }
+      throw e;
+    });
+  };
+  round(1).then(function(){
+    fbLoadState = "ready";
+    initFirebase();
+  }).catch(function(){
+    fbLoadState = "failed";
+    fbReady = false;
+    $("connDot").className = "dot off"; $("connTxt").textContent = "Sin conexión con Firebase";
+    $("fbWarnTxt").textContent = "No se han podido cargar las librerías de Firebase. Se ha intentado con tres servidores (www.gstatic.com, cdn.jsdelivr.net y cdnjs.cloudflare.com) y ninguno ha respondido: suele ser un corte de la conexión o el bloqueador de anuncios y rastreadores del navegador filtrando esos dominios; si está en modo estricto, desactívalo para esta página. Después pulsa «Reintentar la conexión».";
+    $("fbWarn").style.display = "block";
+    showAuth();
+  });
+}
 
-      appState.payments.push({ id: Date.now(), name, amount });
-      document.getElementById('inp-payment-name').value = '';
-      document.getElementById('inp-payment-amount').value = '';
-
-      triggerSave();
-      renderUI();
-      showToast('Pago añadido y guardado en Firestore');
+function initFirebase(){
+  try{
+    if(typeof firebase === "undefined") throw new Error("SDK no cargado");
+    firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    /* La sesión queda guardada en el dispositivo: al salir y volver a entrar
+       no hay que iniciar sesión de nuevo ni se pierde el contexto. */
+    try{ auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){}
+    try{ db = firebase.app().firestore(FIRESTORE_DB); }catch(e){ db = firebase.firestore(); }
+    /* Transporte: por defecto Firestore usa WebChannel en streaming, que en
+       navegadores internos de apps (p. ej. el de Facebook/Meta, desde el que
+       se abrió la app cuando las escrituras se quedaban «pendientes» para
+       siempre) suele quedarse colgado: la escritura nunca recibe la
+       confirmación del servidor aunque haya conexión. Con la detección
+       automática de long polling, Firestore cambia solo al transporte que
+       sí atraviesa esos navegadores y las escrituras se confirman al
+       instante. Debe fijarse antes de cualquier otro uso de Firestore. */
+    try{ db.settings({ experimentalAutoDetectLongPolling: true }); }catch(e){}
+    /* Persistencia sin conexión: los datos guardados quedan en el dispositivo
+       aunque se cierre la app y se sincronizan al volver la conexión. */
+    if(db && db.enablePersistence){
+      try{
+        var pp = db.enablePersistence({ synchronizeTabs: true });
+        if(pp && pp.catch) pp.catch(function(){ /* otro dispositivo/pestaña ya la tiene activa */ });
+      }catch(e){}
     }
-
-    function renderUI() {
-      document.getElementById('inp-capital').value = appState.capital;
-      document.getElementById('inp-rate').value = appState.rate;
-      document.getElementById('lbl-capital').textContent = appState.capital.toLocaleString() + ' €';
-      document.getElementById('lbl-rate').textContent = appState.rate + ' %';
-
-      const list = document.getElementById('payments-list');
-      list.innerHTML = appState.payments.map(p => `
-        <div style="background: #0c130d; border: 1px solid #2d4430; padding: 10px 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
-          <div>
-            <div style="font-weight: 700; font-size: 13px;">${p.name}</div>
-            <div style="font-size: 11px; color: var(--text-muted);">${p.amount.toLocaleString()} €</div>
-          </div>
-          <button class="btn btn-secondary" style="width: auto; padding: 4px 8px; font-size: 11px; margin: 0; color: #ef4444;" onclick="removePayment(${p.id})">Eliminar</button>
-        </div>
-      `).join('') || '<div style="font-size: 12px; color: var(--text-muted);">No hay pagos registrados.</div>';
+    fbReady = true;
+    $("connDot").className = "dot on"; $("connTxt").textContent = "Firebase conectado";
+    if(isLocalFile) checkContext();
+    auth.onAuthStateChanged(function(user){
+      if(user){ uid = user.uid; preview = false; state.config = state.config || defaultConfig(); showApp(user.email, false); subscribe(); }
+      else { uid = null; if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths(); unsubDoc = unsubMonths = null; if(!preview) showAuth(); }
+    });
+  }catch(e){
+    fbReady = false; fbLoadState = "failed";
+    $("connDot").className = "dot off"; $("connTxt").textContent = "Sin conexión con Firebase";
+    if(typeof firebase === "undefined"){
+      $("fbWarnTxt").textContent = "No se han podido cargar las librerías de Firebase. Se ha intentado con tres servidores (www.gstatic.com, cdn.jsdelivr.net y cdnjs.cloudflare.com) y ninguno ha respondido: suele ser un corte de la conexión o el bloqueador de anuncios y rastreadores del navegador; si está en modo estricto, desactívalo para esta página y pulsa «Reintentar la conexión».";
+    } else {
+      $("fbWarnTxt").textContent = "No se ha podido contactar con Firebase. Comprueba tu conexión e inténtalo de nuevo. (" + e.message + ")";
     }
+    $("fbWarn").style.display = "block";
+    showAuth();
+  }
+}
 
-    function removePayment(id) {
-      appState.payments = appState.payments.filter(p => p.id !== id);
-      triggerSave();
-      renderUI();
-    }
-  </script>
+/* La app abierta como archivo descargado (content://, file:) no es un origen seguro:
+   el navegador la marca «no segura» y el inicio de sesión de Firebase no funciona ahí. */
+var isLocalFile = location.protocol !== "http:" && location.protocol !== "https:";
+function checkContext(){
+  if(!isLocalFile) return;
+  $("localWarn").style.display = "block";
+  $("connDot").className = "dot off";
+  $("connTxt").textContent = "Archivo local: Firebase necesita la app publicada (https)";
+}
+function needAuth(){
+  if(auth) return true;
+  var el = $("authErr");
+  el.textContent = "Firebase todavía no está disponible: espera a que termine de conectar o pulsa «Reintentar la conexión» en el aviso amarillo de arriba. Si el aviso habla de una copia descargada, abre la app desde Muse, no desde Descargas.";
+  el.style.display = "block";
+  return false;
+}
+
+/* Eventos */
+$("btnLogin").addEventListener("click", function(){
+  if(!needAuth()) return;
+  $("authErr").style.display = "none";
+  auth.signInWithEmailAndPassword($("email").value.trim(), $("pwd").value).catch(authError);
+});
+$("btnRegister").addEventListener("click", function(){
+  if(!needAuth()) return;
+  $("authErr").style.display = "none";
+  auth.createUserWithEmailAndPassword($("email").value.trim(), $("pwd").value)
+    .then(function(){ toast("Cuenta creada: tu hipoteca empieza vacía"); }).catch(authError);
+});
+$("btnReset").addEventListener("click", function(){
+  if(!needAuth()) return;
+  var em = $("email").value.trim();
+  if(!em){ authError({ code:"auth/invalid-email", message:"Escribe tu correo arriba primero" }); return; }
+  auth.sendPasswordResetEmail(em).then(function(){ toast("Te hemos enviado un correo para restablecer la contraseña"); }).catch(authError);
+});
+$("btnLogout").addEventListener("click", function(){
+  if(preview){ preview = false; state = { config:null, revisions:[], months:[] }; showAuth(); }
+  else if(auth) auth.signOut();
+});
+$("btnPreview").addEventListener("click", function(){
+  preview = true; state = demoState(); showApp("", true);
+});
+function applyConfigFromForm(manual){
+  if(!state.config) state.config = defaultConfig();
+  var cfg = state.config;
+  cfg.nombre = $("cfgNombre").value; cfg.socio = $("cfgSocio").value || "La otra persona";
+  cfg.prestamo = num($("cfgPrestamo").value); cfg.inicio = $("cfgInicio").value; cfg.fin = $("cfgFin").value;
+  cfg.aportacion = num($("cfgAportacion").value); cfg.derrama = num($("cfgDerrama").value);
+  cfg.derramaHasta = $("cfgDerramaHasta").value; cfg.seguroAnual = num($("cfgSeguro").value);
+  cfg.arrastre = num($("cfgArrastre").value); cfg.anclaMes = $("cfgAnclaMes").value;
+  cfg.anclaTotal = num($("cfgAnclaTotal").value); cfg.anclaSocio = num($("cfgAnclaSocio").value);
+  render();
+  if(preview){ if(manual) toast("Vista previa: configuración aplicada sin guardar"); return; }
+  /* Guardado instantáneo: la escritura sale hacia Firebase en el mismo
+     momento del cambio, sin colas ni esperas a ningún botón. */
+  saveMain().then(function(){ if(manual) toast("Configuración guardada y sincronizada"); });
+}
+$("btnSaveCfg").addEventListener("click", function(){ applyConfigFromForm(true); });
+/* Cada cambio en un campo de configuración se guarda al instante: al salir
+   del campo (change) se guarda de inmediato, y mientras se escribe (input)
+   se guarda tras una pausa mínima de 400 ms. */
+var cfgSaveTimer = null;
+["cfgNombre","cfgSocio","cfgPrestamo","cfgInicio","cfgFin","cfgAportacion","cfgDerrama","cfgDerramaHasta","cfgSeguro","cfgArrastre","cfgAnclaMes","cfgAnclaTotal","cfgAnclaSocio"].forEach(function(id){
+  var el = $(id); if(!el) return;
+  el.addEventListener("change", function(){ clearTimeout(cfgSaveTimer); applyConfigFromForm(false); });
+  el.addEventListener("input", function(){ clearTimeout(cfgSaveTimer); cfgSaveTimer = setTimeout(function(){ applyConfigFromForm(false); }, 400); });
+});
+/* Importación desde archivo JSON: el control «Elegir archivo JSON» es parte
+   fija de la pestaña Configuración; este manejador se registra una sola vez. */
+$("importFile").addEventListener("change", function(ev){
+  var f = ev.target.files[0]; ev.target.value = ""; if(!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    try{
+      var parsed = parseImport(JSON.parse(rd.result));
+      askConfirm("Se importarán " + parsed.months.length + " meses y " + parsed.revisions.length + " revisiones a tu cuenta, y las cifras se recalcularán desde ellos. ¿Continuar?", function(){
+        /* Local primero: se ve y se recalcula al momento; la subida a la nube sale en el mismo instante */
+        var keepMes = state.months.map(function(m){ return m.mes; });
+        state.config = parsed.config; state.revisions = parsed.revisions; state.months = parsed.months;
+        render();
+        if(preview){ toast("Vista previa: datos importados sin guardar"); return; }
+        var jobs = [importRemote(parsed)];
+        /* Borra en remoto los meses que ya no vienen en la importación */
+        keepMes.forEach(function(ym){
+          if(!parsed.months.some(function(m){ return m.mes === ym; })) jobs.push(deleteMonthRemote(ym));
+        });
+        Promise.all(jobs).then(function(){ toast("Datos importados y recalculados"); });
+      });
+    }catch(e){ toast("No se ha podido importar: " + e.message); }
+  };
+  rd.readAsText(f);
+});
+$("btnRetryFb").addEventListener("click", function(){ bootFirebase(); });
+
+bootFirebase();
+checkContext();
+showAuth();
+</script>
 </body>
 </html>
