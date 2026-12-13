@@ -221,12 +221,13 @@
           <div><label for="cfgArrastre">Arrastre inicial del resto en cuenta (€)</label><input type="number" id="cfgArrastre" step="0.01" /></div>
         </div>
         <h3 style="margin-top:18px">Punto de partida de los pendientes</h3>
-        <p class="sub">Los pendientes se calculan desde un mes de referencia: a partir de ahí, cada mes pagado descuenta el capital de la revisión vigente (y de ese capital, la parte proporcional que le toca a <span class="socioName">la otra persona</span>). El porcentaje se recalcula solo cada mes: pendiente suyo ÷ pendiente total. Todas las cifras de la app se recalculan al momento cuando añades, editas o borras un mes o una revisión: nunca se reutiliza un total guardado en el archivo importado.</p>
+        <p class="sub">Los pendientes se calculan desde un mes de referencia: a partir de ahí, cada mes pagado descuenta el capital de la revisión vigente (y de ese capital, la parte proporcional que le toca a <span class="socioName">la otra persona</span>). El porcentaje que se aplica en cada periodo es el fijado en su revisión; si una revisión no lo lleva, se calcula solo en ese momento: pendiente suyo ÷ pendiente total. Todas las cifras de la app se recalculan al momento cuando añades, editas o borras un mes o una revisión: nunca se reutiliza un total guardado en el archivo importado.</p>
         <div class="grid3">
           <div><label for="cfgAnclaMes">Mes de referencia</label><input type="month" id="cfgAnclaMes" /></div>
           <div><label for="cfgAnclaTotal">Pendiente total en ese mes (€)</label><input type="number" id="cfgAnclaTotal" step="0.01" min="0" /></div>
           <div><label for="cfgAnclaSocio">Pendiente suyo en ese mes (€)</label><input type="number" id="cfgAnclaSocio" step="0.01" min="0" /></div>
         </div>
+        <p class="sub" id="cfgAnclaPct" style="margin-top:10px"></p>
         <p class="sub" style="margin-top:12px">Cada cambio en estos campos se guarda al instante en tu cuenta, en cuanto lo haces; el botón queda por si quieres forzar el guardado en el acto.</p>
         <div class="rowbtns"><button class="btn" id="btnSaveCfg" type="button">Guardar configuración</button></div>
         <h3 style="margin-top:18px">Cargar datos desde un archivo</h3>
@@ -240,6 +241,7 @@
           <li><b>Resto de dinero en cuenta:</b> arrastre inicial + Σ (ingresos − gastos) de todos los meses. Si es negativo, es el descuadre a recuperar.</li>
           <li><b>Pendiente total:</b> pendiente de referencia − capital de cada recibo pagado desde ese mes.</li>
           <li><b>Pendiente de <span class="socioName">la otra persona</span>:</b> solo baja con la parte de capital que le toca (capital × su porcentaje de ese mes). Los intereses no reducen su pendiente.</li>
+          <li><b>Su porcentaje:</b> cada revisión puede fijar el suyo, y ese es el que se aplica a los meses de su periodo: si un adelanto lo cambió a mitad de camino, los meses anteriores siguen calculándose con el porcentaje antiguo y los posteriores con el nuevo. Si una revisión no lo lleva, se usa el que sale de los pendientes en ese momento (su pendiente ÷ pendiente total). En la ventana de cada revisión puedes escribirlo o calcularlo a partir de los dos pendientes.</li>
           <li><b>Ingreso mayor:</b> si un mes ingresa más de lo que gasta, el sobrante reduce el descuadre automáticamente, porque sube el resto en cuenta.</li>
           <li><b>Hipoteca de cada mes:</b> en los meses posteriores al mes de referencia, el importe sale solo de la revisión vigente (recibo × su porcentaje de ese mes). Si lo corriges a mano en la ventana del mes, queda fijo y la revisión ya no lo cambia; desde esa ventana puedes restablecer el importe de la revisión cuando quieras.</li>
         </ul>
@@ -252,7 +254,7 @@
     <div id="panel-meses" role="tabpanel" class="hidden">
       <div class="card">
         <h2>Meses</h2>
-        <p class="sub">Cada mes es una fila de la tabla y cada dato una columna, con el mes más reciente arriba. El gasto de hipoteca de cada mes sale de la revisión vigente en ese mes (recibo × su porcentaje): al añadir un mes se trae ese importe, y si añades o corriges una revisión, los meses de su periodo se recalculan solos con el nuevo capital e intereses. Solo queda fijo el mes que corrijas a mano en su ventana de edición (marcado con *), y desde esa misma ventana puedes volver a ponerle el importe de la revisión.</p>
+        <p class="sub">Cada mes es una fila de la tabla y cada dato una columna, con el mes más reciente arriba. El gasto de hipoteca de cada mes sale de la revisión vigente en ese mes (recibo × el porcentaje fijado en esa revisión): al añadir un mes se trae ese importe, y si añades o corriges una revisión, los meses de su periodo se recalculan solos con el nuevo capital e intereses. Solo queda fijo el mes que corrijas a mano en su ventana de edición (marcado con *), y desde esa misma ventana puedes volver a ponerle el importe de la revisión.</p>
         <div class="rowbtns">
           <button class="btn" id="btnAddMonth" type="button">Añadir mes</button>
         </div>
@@ -264,7 +266,7 @@
     <div id="panel-revisiones" role="tabpanel" class="hidden">
       <div class="card">
         <h2>Revisiones del recibo</h2>
-        <p class="sub">Cada revisión trae el capital y los intereses del nuevo recibo y el mes en que entra en vigor. Se aplica a todos los meses desde ese mes, hasta que registres otra revisión. No hay periodos cerrados: cada hipoteca revisa en los meses que le toquen (en tu hoja, tres veces al año). Si añades, corriges o borras una revisión, los meses de su periodo cambian con ella: se recalculan al momento su gasto de hipoteca, la amortización y los intereses, y con ellos los pendientes y el resto (salvo los meses que hayas corregido a mano). Si falta una revisión, la anterior se sigue aplicando hasta que la añadas.</p>
+        <p class="sub">Cada revisión trae el capital y los intereses del nuevo recibo y el mes en que entra en vigor. Se aplica a todos los meses desde ese mes, hasta que registres otra revisión. No hay periodos cerrados: cada hipoteca revisa en los meses que le toquen (en tu hoja, tres veces al año). Si añades, corriges o borras una revisión, los meses de su periodo cambian con ella: se recalculan al momento su gasto de hipoteca, la amortización y los intereses, y con ellos los pendientes y el resto (salvo los meses que hayas corregido a mano). Si falta una revisión, la anterior se sigue aplicando hasta que la añadas. Cada revisión lleva además el porcentaje de <span class="socioName">la otra persona</span> vigente en su periodo, y ese es el que se usa para su parte del recibo y del capital en esos meses: si su porcentaje cambió en algún momento (por ejemplo, tras un adelanto), edita cada revisión y fija el suyo; la anterior conserva el antiguo y la nueva lleva el nuevo.</p>
         <div class="rowbtns">
           <button class="btn" id="btnAddRev" type="button">Añadir revisión</button>
         </div>
@@ -305,11 +307,16 @@
 <div id="revModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="revModalTitle">
   <div class="modal">
     <h2 id="revModalTitle">Añadir revisión</h2>
-    <p class="sub">La revisión se aplica a todos los meses desde el mes en que entra en vigor, hasta que haya otra posterior. Al guardar, los pendientes se recalculan al momento.</p>
+    <p class="sub">La revisión se aplica a todos los meses desde el mes en que entra en vigor, hasta que haya otra posterior. Su porcentaje también queda guardado en la revisión: es el que se aplica a su parte del recibo y del capital en esos meses. Al guardar, los pendientes se recalculan al momento.</p>
     <div class="mfields">
       <div class="full"><label for="rDesde">Entra en vigor (mes)</label><input type="month" id="rDesde" /></div>
       <div><label for="rCap">Capital por recibo (€)</label><input type="number" id="rCap" step="0.01" min="0" placeholder="468,51" /></div>
       <div><label for="rInt">Intereses por recibo (€)</label><input type="number" id="rInt" step="0.01" min="0" placeholder="208,69" /></div>
+      <div><label for="rPct">Su porcentaje en esta revisión (%)</label><input type="number" id="rPct" step="0.01" min="0" max="100" placeholder="Automático" /></div>
+      <div><label for="rCalcSuyo">Calcularlo: su pendiente (€)</label><input type="number" id="rCalcSuyo" step="0.01" min="0" /></div>
+      <div><label for="rCalcTotal">Calcularlo: pendiente total (€)</label><input type="number" id="rCalcTotal" step="0.01" min="0" /></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn secondary small" id="btnCalcPct" type="button" style="width:100%">Calcular el porcentaje</button></div>
+      <p class="sub full" style="margin:0">El porcentaje es su pendiente ÷ el pendiente total. Si cambió por un adelanto, calcúlalo con los pendientes justo después del adelanto y déjalo en la revisión que empieza entonces: las revisiones anteriores conservan el suyo. Si dejas el porcentaje vacío, se usa el automático, el que sale de los pendientes.</p>
     </div>
     <div class="calc-out" id="rPreview"></div>
     <div class="err" id="revErr"></div>
@@ -335,8 +342,8 @@ function demoState(){
   var cfg = { nombre:"Hipoteca de ejemplo", socio:"Alex", prestamo:150000, inicio:"2024-01", fin:"2039-12",
     aportacion:400, derrama:30, derramaHasta:"2026-05", seguroAnual:300, arrastre:-450,
     anclaMes:"2025-11", anclaTotal:132000, anclaSocio:52800 };
-  var revs = [ { id:"demo1", desde:"2024-01", capital:420, intereses:280 },
-               { id:"demo2", desde:"2025-07", capital:445, intereses:255 } ];
+  var revs = [ { id:"demo1", desde:"2024-01", capital:420, intereses:280, pct:40 },
+               { id:"demo2", desde:"2025-07", capital:445, intereses:255, pct:36 } ];
   var months = [], ym = "2025-06";
   for(var i=0;i<7;i++){
     months.push({ mes:ym, ingreso:400, comunidad:80, hipoteca:280, luz:0, extra:30, seguro:(ym.endsWith("-11")?300:0), ibi:0, otros:0, nota:"" });
@@ -407,6 +414,14 @@ function revisionFor(ym){
   state.revisions.forEach(function(r){ if(r.desde <= ym && (!best || r.desde > best.desde)) best = r; });
   return best;
 }
+/* Porcentaje propio fijado en una revisión (p. ej. 43,94 antes de un
+   adelanto y 32,28 después), o null si la revisión no lo lleva: en ese
+   caso se usa el automático, el que sale de los pendientes. */
+function revOwnPct(rev){
+  if(!rev || rev.pct == null) return null;
+  var p = parseFloat(rev.pct);
+  return isFinite(p) && p > 0 && p <= 100 ? p : null;
+}
 function gastoTotal(m, hip){
   var h = (hip == null ? num(m.hipoteca) : hip);
   return r2(num(m.comunidad)+h+num(m.luz)+num(m.extra)+num(m.seguro)+num(m.ibi)+num(m.otros));
@@ -424,7 +439,11 @@ function compute(){
   var resto = num(cfg.arrastre), pendTotal = num(cfg.anclaTotal), pendSocio = num(cfg.anclaSocio);
   var rows = months.map(function(m){
     var rev = revisionFor(m.mes);
-    var shareAntes = pendTotal > 0 ? pendSocio/pendTotal : 0;
+    /* Porcentaje aplicable este mes: el fijado en la revisión vigente si
+       lo lleva (p. ej. 43,94 % antes de un adelanto y 32,28 % después);
+       si no, el que sale de los pendientes en ese momento. */
+    var ownP = revOwnPct(rev);
+    var shareAntes = ownP != null ? ownP/100 : (pendTotal > 0 ? pendSocio/pendTotal : 0);
     var pctAntes = shareAntes * 100;
     var derivedHip = null;
     if(cfg.anclaMes && m.mes > cfg.anclaMes && rev)
@@ -446,17 +465,21 @@ function compute(){
   var lastMes = months.length ? months[months.length-1].mes : (cfg.inicio || "");
   return { rows:rows, resto:resto, pendTotal:pendTotal, pendSocio:pendSocio, pct:pct, lastMes:lastMes };
 }
-/* Porcentaje de la otra persona justo antes del mes ym, recorriendo los meses
-   anteriores con las revisiones vigentes (misma lógica que compute()). */
+/* Porcentaje de la otra persona aplicable al mes ym: el fijado en la
+   revisión vigente en ese mes, si lo lleva; si no, el que sale de recorrer
+   los pendientes desde el mes de referencia (misma lógica que compute()). */
 function pctAt(ym){
   var cfg = state.config || defaultConfig();
+  var ownP = revOwnPct(revisionFor(ym));
+  if(ownP != null) return ownP;
   var pT = num(cfg.anclaTotal), pS = num(cfg.anclaSocio);
   if(!cfg.anclaMes || ym <= cfg.anclaMes) return pT > 0 ? pS/pT*100 : 0;
   var ms = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; })
     .filter(function(m){ return m.mes > cfg.anclaMes && m.mes < ym; });
   ms.forEach(function(m){
     var rev = revisionFor(m.mes); if(!rev || pT <= 0) return;
-    var share = pS/pT;
+    var rp = revOwnPct(rev);
+    var share = rp != null ? rp/100 : pS/pT;
     var eff = m.hipManual ? num(m.hipoteca) : r2(r2(num(rev.capital)+num(rev.intereses)) * share);
     if(eff <= 0) return;
     var cs = r2(num(rev.capital) * share);
@@ -506,9 +529,17 @@ function render(){
   var rev = nextMes ? revisionFor(nextMes) : (state.revisions.length ? state.revisions[state.revisions.length-1] : null);
   if(rev){
     var tot = r2(num(rev.capital)+num(rev.intereses));
+    var rp = revOwnPct(rev), effP = rp != null ? rp : c.pct;
     $("kRecibo").textContent = fmt(tot);
-    $("kReciboHint").textContent = "Capital " + fmt(num(rev.capital)) + " + intereses " + fmt(num(rev.intereses)) + " · en vigor desde " + mesLabel(rev.desde) + " · parte de " + (cfg.socio||"") + ": " + fmt(r2(tot * c.pct/100));
+    $("kReciboHint").textContent = "Capital " + fmt(num(rev.capital)) + " + intereses " + fmt(num(rev.intereses)) + " · en vigor desde " + mesLabel(rev.desde) + " · parte de " + (cfg.socio||"") + " (" + fmtPct(effP) + "): " + fmt(r2(tot * effP/100));
   } else { $("kRecibo").textContent = "Sin revisión"; $("kReciboHint").textContent = "Crea la primera revisión en la pestaña Revisiones"; }
+
+  var apEl = $("cfgAnclaPct");
+  if(apEl){
+    apEl.textContent = (cfg.anclaMes && num(cfg.anclaTotal) > 0)
+      ? "En el mes de referencia (" + mesLabel(cfg.anclaMes) + "), su porcentaje es el " + fmtPct(num(cfg.anclaSocio)/num(cfg.anclaTotal)*100) + ": " + fmt(num(cfg.anclaSocio)) + " de " + fmt(num(cfg.anclaTotal)) + ". Es el porcentaje del punto de partida; el de cada periodo concreto es el fijado en su revisión (pestaña Revisiones)."
+      : "Cuando pongas el mes de referencia y los dos pendientes, aquí verás el porcentaje que sale de ellos: su pendiente ÷ pendiente total.";
+  }
 
   renderRevisions(c);
   renderMonths(c);
@@ -523,10 +554,14 @@ function renderRevisions(c){
   var socio = esc(cfg.socio || "la otra persona");
   var rows = state.revisions.slice().sort(function(a,b){ return a.desde<b.desde?1:-1; }).map(function(r){
     var tot = r2(num(r.capital)+num(r.intereses));
-    var parte = r2(tot * c.pct/100), capParte = r2(num(r.capital) * c.pct/100);
+    var ownP = revOwnPct(r);
+    var effP = ownP != null ? ownP : c.pct;
+    var parte = r2(tot * effP/100), capParte = r2(num(r.capital) * effP/100);
+    var pctTxt = ownP != null ? fmtPct(ownP) : (fmtPct(effP) + " auto");
     var nMeses = state.months.filter(function(m){ var rv = revisionFor(m.mes); return rv && rv.id === r.id; }).length;
     return '<tr><td>' + mesLabel(r.desde) + '</td>' +
       '<td>' + fmt(num(r.capital)) + '</td><td>' + fmt(num(r.intereses)) + '</td><td>' + fmt(tot) + '</td>' +
+      '<td>' + pctTxt + '</td>' +
       '<td>' + fmt(parte) + '</td><td>' + fmt(capParte) + '</td><td>' + nMeses + '</td>' +
       '<td><span class="cellbtns"><button class="btn secondary small" type="button" data-editrev="' + r.id + '">Editar</button>' +
       '<button class="btn danger small" type="button" data-delrev="' + r.id + '">Eliminar</button></span></td></tr>';
@@ -538,10 +573,10 @@ function renderRevisions(c){
     if(firstMes < firstRev) gapNote = '<p class="sub" style="margin-top:8px">Hay meses anteriores a la primera revisión (' + mesLabel(firstRev) + '): esos meses no tienen revisión asociada, así que su importe de hipoteca es el que figure en cada mes.</p>';
   }
   rl.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>' +
-    '<th>Desde</th><th>Capital</th><th>Intereses</th><th>Recibo</th>' +
+    '<th>Desde</th><th>Capital</th><th>Intereses</th><th>Recibo</th><th>% ' + socio + '</th>' +
     '<th>Parte de ' + socio + '</th><th>Su capital</th><th>Meses</th><th></th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="sub" style="margin-top:8px">La parte y el capital de ' + socio + ' se calculan con su porcentaje actual (' + fmtPct(c.pct) + '). La columna «Meses» cuenta los meses registrados a los que se aplica cada revisión.</p>' + gapNote;
+    '<p class="sub" style="margin-top:8px">La parte y el capital de cada revisión se calculan con el porcentaje de esa revisión. «auto» quiere decir que la revisión no lleva porcentaje propio y se usa el actual, el que sale de los pendientes (' + fmtPct(c.pct) + '): edita la revisión para fijar el suyo si en su periodo era otro. La columna «Meses» cuenta los meses registrados a los que se aplica cada revisión.</p>' + gapNote;
 }
 
 /* Meses: tabla, una fila por mes y una columna por dato, el último mes arriba */
@@ -1363,6 +1398,8 @@ function openRevModal(r){
   $("rDesde").disabled = !!r;
   $("rCap").value = r ? num(r.capital) : "";
   $("rInt").value = r ? num(r.intereses) : "";
+  $("rPct").value = r && r.pct != null ? num(r.pct) : "";
+  $("rCalcSuyo").value = ""; $("rCalcTotal").value = "";
   $("revErr").style.display = "none";
   updateRevPreviewModal();
   $("revModal").classList.remove("hidden");
@@ -1371,6 +1408,9 @@ function closeRevModal(){ $("revModal").classList.add("hidden"); editingRevId = 
 function updateRevPreviewModal(){
   var cap = num($("rCap").value), inte = num($("rInt").value), desde = $("rDesde").value;
   var c = compute();
+  var pctField = parseFloat(String($("rPct").value).replace(",", "."));
+  var ownP = isFinite(pctField) && pctField > 0 && pctField <= 100 ? pctField : null;
+  var effP = ownP != null ? ownP : c.pct;
   if(cap || inte){
     var tot = r2(cap+inte);
     var extra = "";
@@ -1378,12 +1418,23 @@ function updateRevPreviewModal(){
       var later = state.revisions.filter(function(r){ return r.desde > desde && r.id !== editingRevId; })
         .map(function(r){ return r.desde; }).sort()[0] || null;
       var n = state.months.filter(function(m){ return m.mes >= desde && (!later || m.mes < later); }).length;
-      extra = " · se aplica a " + n + " mes" + (n === 1 ? "" : "es") + " registrado" + (n === 1 ? "" : "s") + ": al guardar, su gasto de hipoteca y los pendientes se recalculan con este capital e intereses (salvo meses editados a mano)";
+      extra = " · se aplica a " + n + " mes" + (n === 1 ? "" : "es") + " registrado" + (n === 1 ? "" : "s") + ": al guardar, su gasto de hipoteca y los pendientes se recalculan con este capital, intereses y porcentaje (salvo meses editados a mano)";
     }
-    $("rPreview").innerHTML = "Recibo total: <b>" + fmt(tot) + "</b> · parte de " + esc((state.config||{}).socio||"") + " al % actual (" + fmtPct(c.pct) + "): <b>" + fmt(r2(tot*c.pct/100)) + "</b>" + (desde ? " · desde " + mesLabel(desde) : "") + extra;
+    $("rPreview").innerHTML = "Recibo total: <b>" + fmt(tot) + "</b> · parte de " + esc((state.config||{}).socio||"") + " con el " + fmtPct(effP) + (ownP != null ? " fijado en esta revisión" : " automático, el de los pendientes") + ": <b>" + fmt(r2(tot*effP/100)) + "</b> · su capital por recibo: <b>" + fmt(r2(cap*effP/100)) + "</b>" + (desde ? " · desde " + mesLabel(desde) : "") + extra;
   } else $("rPreview").innerHTML = "";
 }
-["rCap","rInt","rDesde"].forEach(function(id){ $(id).addEventListener("input", updateRevPreviewModal); });
+["rCap","rInt","rDesde","rPct"].forEach(function(id){ $(id).addEventListener("input", updateRevPreviewModal); });
+/* Calculadora del porcentaje: su pendiente ÷ pendiente total, escrito
+   directamente en el campo del porcentaje de la revisión. */
+$("btnCalcPct").addEventListener("click", function(){
+  var s = num($("rCalcSuyo").value), t = num($("rCalcTotal").value);
+  var err = $("revErr");
+  if(t <= 0){ err.textContent = "Para calcular el porcentaje, escribe su pendiente y el pendiente total (este último, mayor que cero)."; err.style.display = "block"; return; }
+  err.style.display = "none";
+  $("rPct").value = Math.round((s/t*100)*100)/100;
+  updateRevPreviewModal();
+  toast("Porcentaje calculado: " + fmtPct(s/t*100));
+});
 $("btnCancelRev").addEventListener("click", closeRevModal);
 $("revModal").addEventListener("click", function(ev){ if(ev.target === $("revModal")) closeRevModal(); });
 $("btnAddRev").addEventListener("click", function(){ openRevModal(null); });
@@ -1392,12 +1443,20 @@ $("btnSaveRev").addEventListener("click", function(){
   var err = $("revErr");
   if(!desde){ err.textContent = "Elige el mes en que entra en vigor."; err.style.display = "block"; return; }
   if(cap <= 0 && inte <= 0){ err.textContent = "Introduce capital e intereses del recibo."; err.style.display = "block"; return; }
+  var pctTxt = String($("rPct").value).trim().replace(",", ".");
+  var pctVal = pctTxt === "" ? null : parseFloat(pctTxt);
+  if(pctVal != null && (!isFinite(pctVal) || pctVal < 0 || pctVal > 100)){ err.textContent = "El porcentaje debe estar entre 0 y 100, o déjalo vacío para que se calcule solo desde los pendientes."; err.style.display = "block"; return; }
+  function mkRev(id, d){
+    var o = { id:id, desde:d, capital:cap, intereses:inte };
+    if(pctVal != null && pctVal > 0) o.pct = Math.round(pctVal*100)/100;
+    return o;
+  }
   /* 1) Estado local + recálculo inmediato */
   if(editingRevId){
-    state.revisions = state.revisions.map(function(r){ return r.id === editingRevId ? { id:r.id, desde:r.desde, capital:cap, intereses:inte } : r; });
+    state.revisions = state.revisions.map(function(r){ return r.id === editingRevId ? mkRev(r.id, r.desde) : r; });
   } else {
     state.revisions = state.revisions.filter(function(r){ return r.desde !== desde; });
-    state.revisions.push({ id: "r" + Date.now(), desde: desde, capital: cap, intereses: inte });
+    state.revisions.push(mkRev("r" + Date.now(), desde));
   }
   render();
   closeRevModal();
@@ -1486,6 +1545,12 @@ function parseImport(j){
       if(tabM){ var ty = parseInt(tabM[1], 10); anio = (mesNum === 12) ? ty : ty + 1; }
       var desde = anio + "-" + String(mesNum).padStart(2, "0");
       var entry = { id:"imp" + desde, desde:desde, capital:num(r.capital_por_recibo), intereses:num(r.intereses_por_recibo), formula:!!r.total_es_formula };
+      /* Si la extracción trae el porcentaje de la otra persona en esa
+         revisión, se conserva: es el que se aplicará a sus meses. Se
+         acepta en tanto por ciento (43,94) o en fracción (0,4394). */
+      var ipct = num(r.porcentaje_laura != null ? r.porcentaje_laura : (r.porcentaje != null ? r.porcentaje : r.pct));
+      if(ipct > 0 && ipct < 1) ipct = ipct * 100;
+      if(ipct > 0 && ipct <= 100) entry.pct = Math.round(ipct*100)/100;
       var prev = revMap[desde];
       if(!prev || (prev.formula && !entry.formula)) revMap[desde] = entry;
     });
