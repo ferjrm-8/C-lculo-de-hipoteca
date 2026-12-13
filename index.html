@@ -613,7 +613,21 @@ function fillConfigForm(){
       en absoluto: peticiones fetch normales a la API REST de Firestore
       con el token de la sesión (ver restConfirm). Es la petición HTTPS
       más básica que puede hacer un visor, así que confirma el guardado
-      aunque todo el transporte del SDK esté colgado. */
+      aunque todo el transporte del SDK esté colgado.
+   8. Aun así, en el visor del APK la confirmación seguía sin llegar:
+      esa ronda de verificación dependía de que volviera alguna lectura,
+      y una promesa colgada (el token o el propio fetch) dejaba la ronda
+      bloqueada para siempre. Por eso ahora CADA ESCRITURA va por dos
+      vías a la vez (ver dualWrite): la del SDK de siempre y una petición
+      fetch a la API REST de Firestore que escribe el mismo dato. La
+      respuesta HTTP de esa petición ES la confirmación del servidor: si
+      devuelve 200, el dato ya está guardado y el indicador pasa a
+      «Guardado · fecha y hora» en ese instante, sin esperar a ningún
+      otro canal. Es la misma clase de petición con la que se carga la
+      página y con la que el inicio de sesión habla con Google, y ese
+      inicio de sesión sí funciona en el visor. La verificación por
+      lectura queda como respaldo, ahora en paralelo y con tiempos
+      límite en cada paso, para que nada pueda bloquearla. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
@@ -693,16 +707,52 @@ function noteServerClean(){
   notePendingEnd();
   setSaveState();
 }
-function trackWrite(p, errMsg, rec){
+/* Escritura por DOS vías independientes a la vez, confirmada por la
+   primera que responda:
+   - Vía REST (la principal): una petición fetch normal a la API REST de
+     Firestore escribe el mismo dato, y la respuesta HTTP de ESA MISMA
+     petición es la confirmación del servidor: si devuelve 200, el dato
+     ya está guardado. No depende del canal de escucha, ni de la promesa
+     de escritura del SDK, ni de ninguna lectura posterior: es el único
+     canal que no se ha quedado colgado nunca en los visores problemá-
+     ticos (es la misma clase de petición con la que se carga la página
+     y con la que el inicio de sesión habla con Google).
+   - Vía SDK (la de siempre): si su promesa llega a resolverse, también
+     confirma.
+   Si la vía REST devuelve un error HTTP claro, manda el resultado del
+   SDK; si la REST se queda colgada (timeout), no se concluye nada:
+   quedan la promesa del SDK y la verificación por lectura como
+   respaldo. La promesa devuelta se resuelve al confirmarse el guardado
+   o, como muy tarde, a los 6 s, para no bloquear nunca la interfaz. */
+function dualWrite(rec, restP, sdkP, errMsg){
   rec = rec || { kind: "none" };
   rec.id = ++saveSeq;
   addPending(rec);
-  return Promise.resolve(p).then(function(){
+  var settled = false, resolveDone = null;
+  var doneP = new Promise(function(res){ resolveDone = res; });
+  setTimeout(function(){ if(resolveDone) resolveDone(); }, 6000);
+  function ok(){
+    if(settled) return; settled = true;
     settlePending(rec.id);
-  }).catch(function(e){
+    if(resolveDone) resolveDone();
+  }
+  function fail(e){
+    if(settled) return; settled = true;
     dropPending(rec.id);
-    toast(errMsg + ": " + e.message + " · El cambio sigue visible aquí; se reintentará al sincronizar.");
+    if(resolveDone) resolveDone();
+    toast(errMsg + ": " + (e && e.message ? e.message : "error de red") + " · El cambio sigue visible aquí; se reintentará al sincronizar.");
+  }
+  Promise.resolve(sdkP).then(ok, function(e){
+    /* El error del SDK solo manda si la vía REST ya devolvió un error
+       claro; si la REST confirmó o sigue en curso, no cuenta. */
+    Promise.resolve(restP).then(function(r){ if(r === false) fail(e); }, function(){});
   });
+  Promise.resolve(restP).then(function(r){
+    if(r === true) ok();
+    else if(r === false) Promise.resolve(sdkP).then(ok, function(e){ fail(e); });
+    /* "timeout": sin conclusión; quedan el SDK y la verificación. */
+  }, function(){});
+  return doneP;
 }
 /* ============ Verificación del guardado por lectura al servidor ============
    Si el canal de escucha se queda mudo tras una escritura (el fallo que se
@@ -775,15 +825,91 @@ function restUrl(path){
   return "https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId +
     "/databases/" + FIRESTORE_DB + "/documents" + path;
 }
+/* Token de la sesión con tiempo límite: si el visor deja colgada la
+   petición del token, se corta a los 8 s en vez de bloquear para
+   siempre la confirmación (era uno de los cuelgues reales: una promesa
+   que nunca se resolvía dejaba la verificación parada). */
+function restToken(){
+  if(!auth || !auth.currentUser) return Promise.resolve(null);
+  return withTimeout(auth.currentUser.getIdToken(), 8000);
+}
+/* fetch con tiempo límite: se resuelve con la respuesta, con "error" si
+   la petición falla, o con null si no vuelve en ms milisegundos (y se
+   aborta). Así ninguna petición colgada bloquea a las demás. */
+function fetchWithTimeout(url, opts, ms){
+  var ctrl = null;
+  if(typeof AbortController !== "undefined"){
+    ctrl = new AbortController();
+    var o = {}; for(var k in opts) o[k] = opts[k]; o.signal = ctrl.signal; opts = o;
+  }
+  var fp = fetch(url, opts).then(function(r){ return r; }, function(){ return "error"; });
+  var tp = new Promise(function(res){
+    setTimeout(function(){ if(ctrl){ try{ ctrl.abort(); }catch(e){} } res(null); }, ms);
+  });
+  return Promise.race([fp, tp]);
+}
 function restFetch(path){
   if(!auth || !auth.currentUser || typeof fetch !== "function") return Promise.resolve(undefined);
-  return auth.currentUser.getIdToken().then(function(tok){
-    return fetch(restUrl(path), { headers: { "Authorization": "Bearer " + tok }, cache: "no-store" });
+  return restToken().then(function(tok){
+    if(!tok) return undefined;
+    return fetchWithTimeout(restUrl(path), { headers: { "Authorization": "Bearer " + tok }, cache: "no-store" }, 9000);
   }).then(function(r){
+    if(r === undefined || r === null || r === "error") return undefined;
     if(r.status === 404) return null;
     if(!r.ok) return undefined;
     return r.json();
   }).catch(function(){ return undefined; });
+}
+/* Envía una escritura por la API REST. Devuelve:
+   true      → el servidor respondió 2xx: el dato ESTÁ guardado;
+   false     → el servidor respondió un error HTTP claro;
+   "timeout" → la petición no volvió a tiempo: sin conclusión. */
+function restSend(method, path, bodyObj){
+  if(typeof fetch !== "function" || !uid) return Promise.resolve("timeout");
+  return restToken().then(function(tok){
+    if(!tok) return "timeout";
+    var opts = { method: method, headers: { "Authorization": "Bearer " + tok }, cache: "no-store" };
+    if(bodyObj){ opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(bodyObj); }
+    return fetchWithTimeout(restUrl(path), opts, 12000).then(function(r){
+      if(r === null) return "timeout";
+      if(r === "error") return false;
+      return r.ok ? true : false;
+    });
+  }).catch(function(){ return "timeout"; });
+}
+/* Codifica un valor JS al formato tipado de la API REST de Firestore
+   ({doubleValue}, {integerValue}, {stringValue}, {mapValue}…). */
+function restEncode(v){
+  if(v === null || v === undefined) return { nullValue: null };
+  if(typeof v === "number") return isFinite(v) ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : { nullValue: null };
+  if(typeof v === "string") return { stringValue: v };
+  if(typeof v === "boolean") return { booleanValue: v };
+  if(Array.isArray(v)) return { arrayValue: { values: v.map(restEncode) } };
+  if(typeof v === "object"){
+    var f = {};
+    Object.keys(v).forEach(function(k){ f[k] = restEncode(v[k]); });
+    return { mapValue: { fields: f } };
+  }
+  return { stringValue: String(v) };
+}
+function restFieldsOf(obj){
+  var f = {};
+  Object.keys(obj).forEach(function(k){ f[k] = restEncode(obj[k]); });
+  return f;
+}
+/* Escrituras REST equivalentes a las del SDK: el documento principal
+   (configuración + revisiones + marca de guardado), un mes, y el
+   borrado de un mes. */
+function restWriteMain(cfg, revs, ts){
+  var path = "/users/" + encodeURIComponent(uid) +
+    "?updateMask.fieldPaths=config&updateMask.fieldPaths=revisions&updateMask.fieldPaths=updatedAt";
+  return restSend("PATCH", path, { fields: restFieldsOf({ config: cfg, revisions: revs, updatedAt: ts }) });
+}
+function restWriteMonth(ym, clean){
+  return restSend("PATCH", "/users/" + encodeURIComponent(uid) + "/meses/" + encodeURIComponent(ym), { fields: restFieldsOf(clean) });
+}
+function restDeleteMonth(ym){
+  return restSend("DELETE", "/users/" + encodeURIComponent(uid) + "/meses/" + encodeURIComponent(ym), null);
 }
 /* La API REST devuelve los valores tipados ({doubleValue}, {stringValue}…):
    se convierten al valor JS equivalente para poder comparar con monthMatches. */
@@ -843,15 +969,20 @@ function restConfirm(){
 function verifyPending(){
   if(verifying || preview || !uid || !db || !pendingRecs.length) return;
   verifying = true;
-  /* Primero el canal REST (fuera del SDK); después, para lo que quede sin
-     confirmar, las lecturas del SDK de siempre. */
-  var chain = restConfirm();
+  /* Red de seguridad: pase lo que pase, la ronda se da por terminada a
+     los 30 s, para que una promesa colgada no bloquee las siguientes
+     (antes todo iba encadenado tras la lectura REST y, si esa promesa
+     no volvía nunca, no se verificaba nada más en toda la sesión). */
+  var wd = setTimeout(function(){ verifying = false; }, 30000);
+  function fin(){ clearTimeout(wd); verifying = false; }
+  /* En paralelo, no en cadena: la lectura REST (fuera del SDK) y las
+     lecturas del SDK confirman cada una por su lado, y ninguna espera
+     a que la otra vuelva. */
+  var jobs = [restConfirm()];
   pendingRecs.slice().forEach(function(rec){
-    chain = chain.then(function(){ return checkRec(rec); }).then(function(ok){
-      if(ok) settlePending(rec.id);
-    });
+    jobs.push(checkRec(rec).then(function(ok){ if(ok) settlePending(rec.id); }));
   });
-  chain.then(function(){ verifying = false; }, function(){ verifying = false; });
+  Promise.all(jobs).then(fin, fin);
 }
 /* Reenvía el estado completo (configuración, revisiones y todos los meses):
    es idempotente y sirve para recuperar un guardado que se quedó colgado. */
@@ -878,31 +1009,37 @@ function saveMain(){
   if(preview || !uid) return Promise.resolve();
   var ts = Date.now();
   var payload = { config: state.config, revisions: state.revisions, updatedAt: ts };
-  return trackWrite(whenReady().then(function(){
+  var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
     return userDoc().set(payload, { merge: true });
-  }), "Error al guardar", { kind: "main", updatedAt: ts });
+  });
+  var restP = whenReady().then(function(){ return restWriteMain(state.config, state.revisions, ts); });
+  return dualWrite({ kind: "main", updatedAt: ts }, restP, sdkP, "Error al guardar");
 }
 function saveMonth(m){
   if(preview || !uid) return Promise.resolve();
   var ym = m.mes, clean = cleanMonth(m);
-  return trackWrite(whenReady().then(function(){
+  var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     return userDoc().collection("meses").doc(ym).set(clean);
-  }), "Error al guardar el mes", { kind: "month", ym: ym, clean: clean });
+  });
+  var restP = whenReady().then(function(){ return restWriteMonth(ym, clean); });
+  return dualWrite({ kind: "month", ym: ym, clean: clean }, restP, sdkP, "Error al guardar el mes");
 }
 function deleteMonthRemote(ym){
   if(preview || !uid) return Promise.resolve();
-  return trackWrite(whenReady().then(function(){
+  var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     return userDoc().collection("meses").doc(ym).delete();
-  }), "Error al borrar el mes", { kind: "delmonth", ym: ym });
+  });
+  var restP = whenReady().then(function(){ return restDeleteMonth(ym); });
+  return dualWrite({ kind: "delmonth", ym: ym }, restP, sdkP, "Error al borrar el mes");
 }
 function importRemote(s){
   if(preview || !uid) return Promise.resolve();
   var ts = Date.now();
-  return trackWrite(whenReady().then(function(){
+  var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
     var promises = [userDoc().set({ config: s.config, revisions: s.revisions, updatedAt: ts })];
@@ -911,7 +1048,17 @@ function importRemote(s){
     });
     /* Borra en remoto los meses locales que la importación ya no trae */
     return Promise.all(promises);
-  }), "Error al importar", { kind: "import", updatedAt: ts, months: s.months.map(function(m){ return { ym: m.mes, clean: cleanMonth(m) }; }) });
+  });
+  var restP = whenReady().then(function(){
+    var jobs = [restWriteMain(s.config, s.revisions, ts)];
+    s.months.forEach(function(m){ jobs.push(restWriteMonth(m.mes, cleanMonth(m))); });
+    return Promise.all(jobs).then(function(rs){
+      if(rs.every(function(x){ return x === true; })) return true;
+      if(rs.some(function(x){ return x === false; })) return false;
+      return "timeout";
+    });
+  });
+  return dualWrite({ kind: "import", updatedAt: ts, months: s.months.map(function(m){ return { ym: m.mes, clean: cleanMonth(m) }; }) }, restP, sdkP, "Error al importar");
 }
 function subscribe(){
   if(unsubDoc) unsubDoc(); if(unsubMonths) unsubMonths();
@@ -926,8 +1073,7 @@ function subscribe(){
     if(!snap.exists){
       if(!state.config){ state.config = defaultConfig(); }
       if(!state.revisions) state.revisions = [];
-      var tsNew = Date.now();
-      trackWrite(userDoc().set({ config: state.config, revisions: state.revisions, updatedAt: tsNew }), "Error al preparar tu cuenta", { kind: "main", updatedAt: tsNew });
+      saveMain();
       render(); setSaveState();
       return;
     }
