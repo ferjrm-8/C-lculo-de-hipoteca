@@ -142,6 +142,7 @@
     <button class="tabbtn" role="tab" id="tab-resumen" aria-selected="true" data-tab="resumen" type="button">Datos importantes</button>
     <button class="tabbtn" role="tab" id="tab-meses" aria-selected="false" data-tab="meses" type="button">Meses</button>
     <button class="tabbtn" role="tab" id="tab-revisiones" aria-selected="false" data-tab="revisiones" type="button">Revisiones</button>
+    <button class="tabbtn" role="tab" id="tab-adelantos" aria-selected="false" data-tab="adelantos" type="button">Adelantos</button>
     <button class="tabbtn" role="tab" id="tab-configuracion" aria-selected="false" data-tab="configuracion" type="button">Configuración</button>
   </nav>
 </div>
@@ -200,6 +201,7 @@
         <div class="kpi"><div class="lab" id="kSocioLab">Pendiente de la otra persona</div><div class="val" id="kSocio">—</div><div class="hint" id="kSocioHint"></div></div>
         <div class="kpi"><div class="lab">Resto de dinero en cuenta</div><div class="val" id="kResto">—</div><div class="hint" id="kRestoHint"></div></div>
         <div class="kpi"><div class="lab">Recibo vigente</div><div class="val" id="kRecibo" style="font-size:1.25rem">—</div><div class="hint" id="kReciboHint"></div></div>
+        <div class="kpi"><div class="lab">Adelantos de capital</div><div class="val" id="kAdv" style="font-size:1.25rem">—</div><div class="hint" id="kAdvHint"></div></div>
       </div>
 
     </div>
@@ -243,6 +245,7 @@
           <li><b>Pendiente de <span class="socioName">la otra persona</span>:</b> solo baja con la parte de capital que le toca (capital × su porcentaje de ese mes). Los intereses no reducen su pendiente.</li>
           <li><b>Su porcentaje:</b> cada revisión puede fijar el suyo, y ese es el que se aplica a los meses de su periodo: si un adelanto lo cambió a mitad de camino, los meses anteriores siguen calculándose con el porcentaje antiguo y los posteriores con el nuevo. Si una revisión no lo lleva, se usa el que sale de los pendientes en ese momento (su pendiente ÷ pendiente total). En la ventana de cada revisión puedes escribirlo o calcularlo a partir de los dos pendientes.</li>
           <li><b>Ingreso mayor:</b> si un mes ingresa más de lo que gasta, el sobrante reduce el descuadre automáticamente, porque sube el resto en cuenta.</li>
+          <li><b>Adelantos de capital:</b> un adelanto de <span class="socioName">la otra persona</span> (pestaña Adelantos) descuenta su importe de su pendiente y del pendiente total en el mes en que se hace, y su porcentaje pasa a ser el que salga de los nuevos pendientes. Los adelantos anteriores al mes de referencia ya están incluidos en los pendientes de partida: quedan registrados como apunte y no se descuentan dos veces.</li>
           <li><b>Hipoteca de cada mes:</b> en los meses posteriores al mes de referencia, el importe sale solo de la revisión vigente (recibo × su porcentaje de ese mes). Si lo corriges a mano en la ventana del mes, queda fijo y la revisión ya no lo cambia; desde esa ventana puedes restablecer el importe de la revisión cuando quieras.</li>
         </ul>
         <div id="avisosHoja"></div>
@@ -271,6 +274,18 @@
           <button class="btn" id="btnAddRev" type="button">Añadir revisión</button>
         </div>
         <div id="revList" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- ===== PESTAÑA: ADELANTOS ===== -->
+    <div id="panel-adelantos" role="tabpanel" class="hidden">
+      <div class="card">
+        <h2>Adelantos de capital</h2>
+        <p class="sub">Aquí quedan registrados los adelantos de capital pendiente que haga <span class="socioName">la otra persona</span>: cada uno con su mes, su importe y una nota, listo por si vuelve a hacer otro. Un adelanto posterior al mes de referencia (pestaña Configuración) descuenta su importe de su pendiente y del pendiente total en ese mes, en cuanto el mes esté en la tabla de Meses, y su porcentaje pasa a ser el que salga de los nuevos pendientes: si quieres dejarlo fijo, fíjalo en la revisión que empiece entonces. Un adelanto anterior al mes de referencia ya está incluido en los pendientes de partida, así que se guarda como apunte y no se descuenta dos veces: así también puedes dejar reflejado aquí el adelanto que ya hizo en su día. Si el dinero del adelanto pasó por la cuenta conjunta, refleja además su entrada en el ingreso de ese mes.</p>
+        <div class="rowbtns">
+          <button class="btn" id="btnAddAdv" type="button">Añadir adelanto</button>
+        </div>
+        <div id="advList" style="margin-top:12px"></div>
       </div>
     </div>
   </section>
@@ -327,6 +342,25 @@
   </div>
 </div>
 
+<!-- ============ VENTANA FLOTANTE: ADELANTO ============ -->
+<div id="advModal" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="advModalTitle">
+  <div class="modal">
+    <h2 id="advModalTitle">Añadir adelanto</h2>
+    <p class="sub">El adelanto descuenta su importe del pendiente de <span class="socioName">la otra persona</span> y del pendiente total en el mes indicado, salvo que sea anterior al mes de referencia: entonces queda solo como apunte, porque ya está incluido en los pendientes de partida.</p>
+    <div class="mfields">
+      <div class="full"><label for="aMes">Mes del adelanto</label><input type="month" id="aMes" /></div>
+      <div><label for="aImporte">Importe adelantado (€)</label><input type="number" id="aImporte" step="0.01" min="0" /></div>
+      <div><label for="aNota">Nota (opcional)</label><input type="text" id="aNota" placeholder="Ej.: adelanto de capital" /></div>
+    </div>
+    <div class="calc-out" id="aPreview"></div>
+    <div class="err" id="advErr"></div>
+    <div class="rowbtns">
+      <button class="btn" id="btnSaveAdv" type="button">Guardar adelanto</button>
+      <button class="btn secondary" id="btnCancelAdv" type="button">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <div id="confirmBox" class="overlay hidden">
   <div class="modal" style="max-width:420px">
     <p id="confirmMsg" style="font-weight:600"></p>
@@ -349,11 +383,12 @@ function demoState(){
     months.push({ mes:ym, ingreso:400, comunidad:80, hipoteca:280, luz:0, extra:30, seguro:(ym.endsWith("-11")?300:0), ibi:0, otros:0, nota:"" });
     ym = addMonths(ym,1);
   }
-  return { config:cfg, revisions:revs, months:months };
+  var advs = [ { id:"demoAdv1", mes:"2025-12", importe:5000, nota:"Adelanto de capital de ejemplo" } ];
+  return { config:cfg, revisions:revs, months:months, adelantos:advs };
 }
 
 /* ================= Estado ================= */
-var state = { config: null, revisions: [], months: [] }; /* months: objetos ordenados */
+var state = { config: null, revisions: [], months: [], adelantos: [] }; /* months: objetos ordenados */
 var uid = null, preview = false, unsubDoc = null, unsubMonths = null, fbReady = false;
 var auth = null, db = null, fbLoadState = "idle"; /* idle | loading | ready | failed */
 var activeTab = "resumen";
@@ -437,7 +472,26 @@ function compute(){
   var cfg = state.config || defaultConfig();
   var months = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; });
   var resto = num(cfg.arrastre), pendTotal = num(cfg.anclaTotal), pendSocio = num(cfg.anclaSocio);
+  /* Adelantos de capital de la otra persona, en orden cronológico: los
+     posteriores al mes de referencia descuentan su importe de su
+     pendiente y del pendiente total en su mes (los de meses sin fila,
+     al llegar a la siguiente fila; los del mes de una fila, tras el
+     capital del recibo de esa fila). Los anteriores al mes de
+     referencia, o del mismo mes, ya están incluidos en los pendientes
+     de partida: quedan solo como apunte y no descuentan. */
+  var advs = (state.adelantos || []).slice().sort(function(a,b){ return a.mes < b.mes ? -1 : (a.mes > b.mes ? 1 : 0); });
+  var advAi = 0, advApplied = {}, advAplicadoTotal = 0;
+  function applyAdv(a){
+    var imp = num(a.importe);
+    if(cfg.anclaMes && a.mes > cfg.anclaMes && imp > 0){
+      pendTotal = r2(pendTotal - imp); pendSocio = r2(pendSocio - imp);
+      if(pendTotal < 0) pendTotal = 0; if(pendSocio < 0) pendSocio = 0;
+      advAplicadoTotal = r2(advAplicadoTotal + imp);
+      advApplied[a.id] = { pctDespues: pendTotal > 0 ? pendSocio/pendTotal*100 : 0 };
+    }
+  }
   var rows = months.map(function(m){
+    while(advAi < advs.length && advs[advAi].mes < m.mes){ applyAdv(advs[advAi]); advAi++; }
     var rev = revisionFor(m.mes);
     /* Porcentaje aplicable este mes: el fijado en la revisión vigente si
        lo lleva (p. ej. 43,94 % antes de un adelanto y 32,28 % después);
@@ -458,12 +512,14 @@ function compute(){
       pendSocio = r2(pendSocio - capSocio);
       if(pendTotal < 0) pendTotal = 0; if(pendSocio < 0) pendSocio = 0;
     }
+    while(advAi < advs.length && advs[advAi].mes === m.mes){ applyAdv(advs[advAi]); advAi++; }
     return { m:m, gasto:gt, saldo:saldo, resto:resto, rev:rev, pctAntes:pctAntes, capSocio:capSocio,
       hipoteca:effHip, derivedHip:derivedHip, hipManual:!!m.hipManual };
   });
   var pct = pendTotal > 0 ? (pendSocio/pendTotal)*100 : 0;
   var lastMes = months.length ? months[months.length-1].mes : (cfg.inicio || "");
-  return { rows:rows, resto:resto, pendTotal:pendTotal, pendSocio:pendSocio, pct:pct, lastMes:lastMes };
+  return { rows:rows, resto:resto, pendTotal:pendTotal, pendSocio:pendSocio, pct:pct, lastMes:lastMes,
+    advApplied:advApplied, advAplicadoTotal:advAplicadoTotal };
 }
 /* Porcentaje de la otra persona aplicable al mes ym: el fijado en la
    revisión vigente en ese mes, si lo lleva; si no, el que sale de recorrer
@@ -476,7 +532,22 @@ function pctAt(ym){
   if(!cfg.anclaMes || ym <= cfg.anclaMes) return pT > 0 ? pS/pT*100 : 0;
   var ms = state.months.slice().sort(function(a,b){ return a.mes < b.mes ? -1 : 1; })
     .filter(function(m){ return m.mes > cfg.anclaMes && m.mes < ym; });
+  /* Los adelantos posteriores al mes de referencia y anteriores a ym
+     también mueven los pendientes (y con ellos el porcentaje) en su
+     mes: se aplican al recorrer el periodo, igual que en compute(). */
+  var advs = (state.adelantos || []).filter(function(a){ return a.mes > cfg.anclaMes && a.mes < ym && num(a.importe) > 0; })
+    .sort(function(a,b){ return a.mes < b.mes ? -1 : 1; });
+  var advAi = 0;
+  function sweepAdv(limit){
+    while(advAi < advs.length && advs[advAi].mes < limit){
+      var imp = num(advs[advAi].importe);
+      pT = r2(pT - imp); pS = r2(pS - imp);
+      if(pT < 0) pT = 0; if(pS < 0) pS = 0;
+      advAi++;
+    }
+  }
   ms.forEach(function(m){
+    sweepAdv(m.mes);
     var rev = revisionFor(m.mes); if(!rev || pT <= 0) return;
     var rp = revOwnPct(rev);
     var share = rp != null ? rp/100 : pS/pT;
@@ -486,6 +557,7 @@ function pctAt(ym){
     pT = r2(pT - num(rev.capital)); pS = r2(pS - cs);
     if(pT < 0) pT = 0; if(pS < 0) pS = 0;
   });
+  sweepAdv(ym);
   return pT > 0 ? pS/pT*100 : 0;
 }
 /* Importe de hipoteca que la revisión vigente asigna al mes ym, o null si no
@@ -501,7 +573,7 @@ function derivedHipFor(ym){
 /* ================= Pestañas ================= */
 function switchTab(name){
   activeTab = name;
-  ["resumen","meses","revisiones","configuracion"].forEach(function(t){
+  ["resumen","meses","revisiones","adelantos","configuracion"].forEach(function(t){
     $("panel-" + t).classList.toggle("hidden", t !== name);
     var b = $("tab-" + t); if(b) b.setAttribute("aria-selected", t === name ? "true" : "false");
   });
@@ -534,6 +606,15 @@ function render(){
     $("kReciboHint").textContent = "Capital " + fmt(num(rev.capital)) + " + intereses " + fmt(num(rev.intereses)) + " · en vigor desde " + mesLabel(rev.desde) + " · parte de " + (cfg.socio||"") + " (" + fmtPct(effP) + "): " + fmt(r2(tot * effP/100));
   } else { $("kRecibo").textContent = "Sin revisión"; $("kReciboHint").textContent = "Crea la primera revisión en la pestaña Revisiones"; }
 
+  var advList = state.adelantos || [];
+  var advTot = advList.reduce(function(t,a){ return r2(t + num(a.importe)); }, 0);
+  $("kAdv").textContent = advList.length ? fmt(advTot) : "Sin adelantos";
+  $("kAdvHint").textContent = !advList.length
+    ? "Registra los adelantos de capital en la pestaña Adelantos"
+    : (c.advAplicadoTotal > 0
+        ? fmt(c.advAplicadoTotal) + " ya descontados del pendiente de " + (cfg.socio || "la otra persona") + " · el resto queda como apunte o a la espera de su mes"
+        : "Registrados como apunte: no descuentan del pendiente (anteriores al mes de referencia o a la espera de su mes)");
+
   var apEl = $("cfgAnclaPct");
   if(apEl){
     apEl.textContent = (cfg.anclaMes && num(cfg.anclaTotal) > 0)
@@ -543,6 +624,7 @@ function render(){
 
   renderRevisions(c);
   renderMonths(c);
+  renderAdvances(c);
   fillConfigForm();
 }
 
@@ -577,6 +659,36 @@ function renderRevisions(c){
     '<th>Parte de ' + socio + '</th><th>Su capital</th><th>Meses</th><th></th>' +
     '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<p class="sub" style="margin-top:8px">La parte y el capital de cada revisión se calculan con el porcentaje de esa revisión. «auto» quiere decir que la revisión no lleva porcentaje propio y se usa el actual, el que sale de los pendientes (' + fmtPct(c.pct) + '): edita la revisión para fijar el suyo si en su periodo era otro. La columna «Meses» cuenta los meses registrados a los que se aplica cada revisión.</p>' + gapNote;
+}
+
+/* Adelantos: tabla, una fila por adelanto, el más reciente arriba. Cada
+   fila dice su efecto: descontado del pendiente (con el porcentaje en
+   que quedó la otra persona tras el adelanto), solo apunte si es
+   anterior al mes de referencia, o a la espera de que llegue su mes. */
+function renderAdvances(c){
+  var cfg = state.config || defaultConfig();
+  var wrap = $("advList");
+  var list = state.adelantos || [];
+  if(!list.length){ wrap.innerHTML = '<p class="sub">Todavía no hay adelantos registrados. Añade el primero con el botón «Añadir adelanto»: también puedes registrar aquí, como apunte, el adelanto que ya hizo en su día.</p>'; return; }
+  var socio = esc(cfg.socio || "la otra persona");
+  var rows = list.slice().sort(function(a,b){ return a.mes<b.mes?1:-1; }).map(function(a){
+    var efecto;
+    if(!cfg.anclaMes) efecto = "A la espera de que configures el mes de referencia";
+    else if(a.mes <= cfg.anclaMes) efecto = "Solo apunte: ya incluido en los pendientes de partida";
+    else if(c.advApplied[a.id]) efecto = "Descontado de su pendiente · su porcentaje quedó en " + fmtPct(c.advApplied[a.id].pctDespues);
+    else efecto = "Se descontará cuando " + mesLabel(a.mes) + " esté en la tabla de Meses";
+    return '<tr><td>' + mesLabel(a.mes) + '</td><td>' + fmt(num(a.importe)) + '</td>' +
+      '<td style="white-space:normal;min-width:180px">' + esc(efecto) + '</td>' +
+      '<td style="white-space:normal;min-width:120px">' + esc(a.nota || "") + '</td>' +
+      '<td><span class="cellbtns"><button class="btn secondary small" type="button" data-editadv="' + a.id + '">Editar</button>' +
+      '<button class="btn danger small" type="button" data-deladv="' + a.id + '">Borrar</button></span></td></tr>';
+  }).join("");
+  var tot = list.reduce(function(t,a){ return r2(t + num(a.importe)); }, 0);
+  wrap.innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr>' +
+    '<th>Mes</th><th>Importe</th><th>Efecto en su pendiente</th><th>Nota</th><th></th>' +
+    '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="sub" style="margin-top:8px">Total adelantado por ' + socio + ': ' + fmt(tot) +
+    (c.advAplicadoTotal > 0 ? ' · de los que ' + fmt(c.advAplicadoTotal) + ' ya están descontados de su pendiente' : '') + '.</p>';
 }
 
 /* Meses: tabla, una fila por mes y una columna por dato, el último mes arriba */
@@ -962,10 +1074,10 @@ function restFieldsOf(obj){
 /* Escrituras REST equivalentes a las del SDK: el documento principal
    (configuración + revisiones + marca de guardado), un mes, y el
    borrado de un mes. */
-function restWriteMain(cfg, revs, ts){
+function restWriteMain(cfg, revs, advs, ts){
   var path = "/users/" + encodeURIComponent(uid) +
-    "?updateMask.fieldPaths=config&updateMask.fieldPaths=revisions&updateMask.fieldPaths=updatedAt";
-  return restSend("PATCH", path, { fields: restFieldsOf({ config: cfg, revisions: revs, updatedAt: ts }) });
+    "?updateMask.fieldPaths=config&updateMask.fieldPaths=revisions&updateMask.fieldPaths=adelantos&updateMask.fieldPaths=updatedAt";
+  return restSend("PATCH", path, { fields: restFieldsOf({ config: cfg, revisions: revs, adelantos: advs || [], updatedAt: ts }) });
 }
 function restWriteMonth(ym, clean){
   return restSend("PATCH", "/users/" + encodeURIComponent(uid) + "/meses/" + encodeURIComponent(ym), { fields: restFieldsOf(clean) });
@@ -1081,13 +1193,13 @@ function cleanMonth(m){
 function saveMain(){
   if(preview || !uid) return Promise.resolve();
   var ts = Date.now();
-  var payload = { config: state.config, revisions: state.revisions, updatedAt: ts };
+  var payload = { config: state.config, revisions: state.revisions, adelantos: state.adelantos || [], updatedAt: ts };
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
     return userDoc().set(payload, { merge: true });
   });
-  var restP = whenReady().then(function(){ return restWriteMain(state.config, state.revisions, ts); });
+  var restP = whenReady().then(function(){ return restWriteMain(state.config, state.revisions, state.adelantos, ts); });
   return dualWrite({ kind: "main", updatedAt: ts }, restP, sdkP, "Error al guardar");
 }
 function saveMonth(m){
@@ -1115,7 +1227,7 @@ function importRemote(s){
   var sdkP = whenReady().then(function(){
     if(!db) throw new Error("Firebase no disponible");
     suppressDocSnap = true;
-    var promises = [userDoc().set({ config: s.config, revisions: s.revisions, updatedAt: ts })];
+    var promises = [userDoc().set({ config: s.config, revisions: s.revisions, adelantos: s.adelantos || [], updatedAt: ts })];
     s.months.forEach(function(m){
       promises.push(userDoc().collection("meses").doc(m.mes).set(cleanMonth(m)));
     });
@@ -1123,7 +1235,7 @@ function importRemote(s){
     return Promise.all(promises);
   });
   var restP = whenReady().then(function(){
-    var jobs = [restWriteMain(s.config, s.revisions, ts)];
+    var jobs = [restWriteMain(s.config, s.revisions, s.adelantos, ts)];
     s.months.forEach(function(m){ jobs.push(restWriteMonth(m.mes, cleanMonth(m))); });
     return Promise.all(jobs).then(function(rs){
       if(rs.every(function(x){ return x === true; })) return true;
@@ -1160,7 +1272,7 @@ function loadViaRest(){
         var d = restFields(doc); d.mes = parts[parts.length - 1]; months.push(d);
       });
     }
-    return { config: fields.config || {}, revisions: fields.revisions || [], months: months };
+    return { config: fields.config || {}, revisions: fields.revisions || [], adelantos: fields.adelantos || [], months: months };
   }).catch(function(){ return null; });
 }
 function loadViaSdk(){
@@ -1169,7 +1281,7 @@ function loadViaSdk(){
     if(!snap) return null;
     if(!snap.exists) return { missing: true };
     var d = snap.data() || {};
-    var base = { config: d.config || {}, revisions: d.revisions || [], months: null };
+    var base = { config: d.config || {}, revisions: d.revisions || [], adelantos: d.adelantos || [], months: null };
     return withTimeout(userDoc().collection("meses").get({ source: "server" }), 10000).then(function(qs){
       if(qs){
         var arr = [];
@@ -1189,6 +1301,7 @@ function applyLoadedData(res, allowCreate){
     if(!allowCreate) return false;
     if(!state.config) state.config = defaultConfig();
     if(!state.revisions) state.revisions = [];
+    if(!state.adelantos) state.adelantos = [];
     docLoaded = true;
     render(); setSaveState();
     saveMain();
@@ -1196,6 +1309,7 @@ function applyLoadedData(res, allowCreate){
   }
   state.config = Object.assign(defaultConfig(), res.config || {});
   state.revisions = res.revisions || [];
+  state.adelantos = res.adelantos || [];
   if(res.months){ state.months = res.months; monthsLoaded = true; }
   docLoaded = true;
   render(); setSaveState();
@@ -1252,6 +1366,7 @@ function subscribe(){
       docLoaded = true;
       if(!state.config){ state.config = defaultConfig(); }
       if(!state.revisions) state.revisions = [];
+      if(!state.adelantos) state.adelantos = [];
       render(); setSaveState();
       /* El documento inicial lo crea la carga inicial cuando confirma lo
          mismo; esto solo cubre el caso de que aquella no concluyera. */
@@ -1265,6 +1380,7 @@ function subscribe(){
     var d = snap.data() || {};
     state.config = Object.assign(defaultConfig(), d.config || {});
     state.revisions = d.revisions || [];
+    state.adelantos = d.adelantos || [];
     docLoaded = true;
     render(); setSaveState();
   }, function(e){ toast("Error de sincronización: " + e.message); });
@@ -1465,6 +1581,60 @@ $("btnSaveRev").addEventListener("click", function(){
   saveMain().then(function(){ toast("Revisión guardada desde " + mesLabel(desde) + ": meses y pendientes recalculados"); });
 });
 
+/* ================= Ventana flotante: adelanto ================= */
+var editingAdvId = null;
+function openAdvModal(a){
+  editingAdvId = a && a.id ? a.id : null;
+  $("advModalTitle").textContent = editingAdvId ? ("Editar adelanto de " + mesLabel(a.mes)) : "Añadir adelanto";
+  $("aMes").value = a ? a.mes : "";
+  $("aImporte").value = a ? num(a.importe) : "";
+  $("aNota").value = a ? (a.nota || "") : "";
+  $("advErr").style.display = "none";
+  updateAdvPreview();
+  $("advModal").classList.remove("hidden");
+}
+function closeAdvModal(){ $("advModal").classList.add("hidden"); editingAdvId = null; }
+function updateAdvPreview(){
+  var cfg = state.config || defaultConfig();
+  var mes = $("aMes").value, imp = num($("aImporte").value);
+  if(!mes || imp <= 0){ $("aPreview").innerHTML = ""; return; }
+  var socio = esc(cfg.socio || "la otra persona");
+  if(cfg.anclaMes && mes <= cfg.anclaMes){
+    $("aPreview").innerHTML = "<span class='sub'>Este adelanto es anterior al mes de referencia (" + mesLabel(cfg.anclaMes) + "), o del mismo mes: quedará registrado como apunte y no descontará del pendiente, porque ya está incluido en los pendientes de partida.</span>";
+  } else if(cfg.anclaMes){
+    $("aPreview").innerHTML = "Al guardar, el pendiente de " + socio + " y el pendiente total bajarán <b>" + fmt(imp) + "</b> en " + mesLabel(mes) + " (cuando ese mes esté en la tabla de Meses), y su porcentaje pasará a ser el que salga de los nuevos pendientes.";
+  } else {
+    $("aPreview").innerHTML = "<span class='sub'>Configura primero el mes de referencia en la pestaña Configuración para que el adelanto descuente del pendiente; mientras tanto quedará registrado.</span>";
+  }
+}
+["aMes","aImporte"].forEach(function(id){ $(id).addEventListener("input", updateAdvPreview); });
+$("btnCancelAdv").addEventListener("click", closeAdvModal);
+$("advModal").addEventListener("click", function(ev){ if(ev.target === $("advModal")) closeAdvModal(); });
+$("btnAddAdv").addEventListener("click", function(){
+  var c = compute();
+  var ym = c.lastMes || (state.config && state.config.inicio ? state.config.inicio : "");
+  openAdvModal(ym ? { mes: ym, importe: 0, nota: "" } : null);
+});
+$("btnSaveAdv").addEventListener("click", function(){
+  var mes = $("aMes").value, imp = num($("aImporte").value), nota = $("aNota").value.trim();
+  var err = $("advErr");
+  if(!mes){ err.textContent = "Elige el mes del adelanto."; err.style.display = "block"; return; }
+  if(imp <= 0){ err.textContent = "Escribe el importe adelantado, mayor que cero."; err.style.display = "block"; return; }
+  if(!state.adelantos) state.adelantos = [];
+  /* 1) Estado local + recálculo inmediato */
+  if(editingAdvId){
+    state.adelantos = state.adelantos.map(function(a){ return a.id === editingAdvId ? { id:a.id, mes:mes, importe:imp, nota:nota } : a; });
+  } else {
+    state.adelantos.push({ id:"a" + Date.now(), mes:mes, importe:imp, nota:nota });
+  }
+  render();
+  closeAdvModal();
+  /* 2) Guardado: los adelantos viajan en el documento principal, con la
+     configuración y las revisiones, por las dos vías de siempre. */
+  if(preview){ toast("Vista previa: adelanto aplicado sin guardar"); return; }
+  saveMain().then(function(){ toast("Adelanto guardado: " + fmt(imp) + " en " + mesLabel(mes)); });
+});
+
 /* ================= Borrados con recálculo inmediato ================= */
 document.addEventListener("click", function(ev){
   var b = ev.target.closest("button"); if(!b) return;
@@ -1486,6 +1656,20 @@ document.addEventListener("click", function(ev){
       deleteMonthRemote(ym).then(function(){ toast("Mes borrado y cifras recalculadas"); });
     });
   }
+  if(b.hasAttribute("data-editadv")){
+    var ea = (state.adelantos || []).find(function(a){ return a.id === b.getAttribute("data-editadv"); });
+    if(ea) openAdvModal(Object.assign({}, ea));
+  }
+  if(b.hasAttribute("data-deladv")){
+    var aid = b.getAttribute("data-deladv");
+    var av = (state.adelantos || []).find(function(a){ return a.id === aid; });
+    askConfirm("¿Borrar el adelanto de " + fmt(num(av ? av.importe : 0)) + " de " + (av ? mesLabel(av.mes) : "") + "? Los pendientes se recalcularán al momento sin ese adelanto.", function(){
+      state.adelantos = (state.adelantos || []).filter(function(a){ return a.id !== aid; });
+      render();
+      if(preview){ toast("Vista previa: adelanto borrado sin guardar"); return; }
+      saveMain().then(function(){ toast("Adelanto borrado y pendientes recalculados"); });
+    });
+  }
   if(b.hasAttribute("data-delrev")){
     var id = b.getAttribute("data-delrev");
     var rv = state.revisions.find(function(r){ return r.id === id; });
@@ -1502,6 +1686,7 @@ document.addEventListener("click", function(ev){
 function parseImport(j){
   if(j.config && j.months){ /* formato de esta app */
     return { config: Object.assign(defaultConfig(), j.config), revisions: j.revisions || [],
+      adelantos: (j.adelantos||[]).map(function(a){ return { id:a.id || ("impAdv" + (a.mes||"")), mes:(a.mes||"").slice(0,7), importe:num(a.importe), nota:a.nota||"" }; }).filter(function(a){ return a.mes && a.importe > 0; }),
       months: (j.months||[]).map(function(m){ return { mes:m.mes, ingreso:num(m.ingreso), comunidad:num(m.comunidad), hipoteca:num(m.hipoteca), hipManual:!!m.hipManual, luz:num(m.luz), extra:num(m.extra), seguro:num(m.seguro), ibi:num(m.ibi), otros:num(m.otros), nota:m.nota||"" }; }) };
   }
   if(j.meses && j.hipoteca){ /* formato extracción de la hoja */
@@ -1555,7 +1740,14 @@ function parseImport(j){
       if(!prev || (prev.formula && !entry.formula)) revMap[desde] = entry;
     });
     var revs = Object.keys(revMap).sort().map(function(k){ var e = revMap[k]; delete e.formula; return e; });
-    return { config:cfg, revisions:revs, months:months };
+    /* Adelantos de capital, si la extracción los trae («adelantos» o
+       «adelantos_capital», con mes/fecha e importe/cantidad): se importan
+       como registros; su efecto lo decide el cálculo según su mes. */
+    var advsImp = (j.adelantos || j.adelantos_capital || []).map(function(a){
+      var am = (a.mes || a.fecha || "").slice(0,7);
+      return { id:"impAdv" + am + Math.round(num(a.importe != null ? a.importe : a.cantidad)*100), mes:am, importe:num(a.importe != null ? a.importe : a.cantidad), nota:a.nota || "" };
+    }).filter(function(a){ return a.mes && a.importe > 0; });
+    return { config:cfg, revisions:revs, months:months, adelantos:advsImp };
   }
   throw new Error("formato de archivo no reconocido");
 }
@@ -1570,7 +1762,7 @@ $("confirmYes").addEventListener("click", function(){ $("confirmBox").classList.
 $("confirmNo").addEventListener("click", function(){ $("confirmBox").classList.add("hidden"); confirmCb = null; });
 $("confirmBox").addEventListener("click", function(ev){ if(ev.target === $("confirmBox")){ $("confirmBox").classList.add("hidden"); confirmCb = null; } });
 document.addEventListener("keydown", function(ev){
-  if(ev.key === "Escape"){ closeMonthModal(); closeRevModal(); $("confirmBox").classList.add("hidden"); confirmCb = null; }
+  if(ev.key === "Escape"){ closeMonthModal(); closeRevModal(); closeAdvModal(); $("confirmBox").classList.add("hidden"); confirmCb = null; }
 });
 
 /* ================= Arranque / Auth ================= */
@@ -1701,7 +1893,7 @@ function initFirebase(){
         /* Cada entrada parte de estado vacío y lo rellena la carga inicial
            desde el servidor: así no se mezcla lo de una sesión anterior ni
            se pinta (ni se guarda) una configuración a cero por defecto. */
-        state = { config: null, revisions: [], months: [] };
+        state = { config: null, revisions: [], months: [], adelantos: [] };
         docLoaded = false; monthsLoaded = false; initialLoadDone = false; initialLoadPromise = null;
         pendingRecs = []; pendingWrites = 0; pendingSince = null; saveStuck = false;
         lastSavedAt = null; snapSkipped = false; suppressDocSnap = false;
@@ -1764,7 +1956,7 @@ $("btnReset").addEventListener("click", function(){
   auth.sendPasswordResetEmail(em).then(function(){ toast("Te hemos enviado un correo para restablecer la contraseña"); }).catch(authError);
 });
 $("btnLogout").addEventListener("click", function(){
-  if(preview){ preview = false; state = { config:null, revisions:[], months:[] }; showAuth(); }
+  if(preview){ preview = false; state = { config:null, revisions:[], months:[], adelantos:[] }; showAuth(); }
   else if(auth) auth.signOut();
 });
 $("btnPreview").addEventListener("click", function(){
@@ -1806,7 +1998,7 @@ $("importFile").addEventListener("change", function(ev){
       askConfirm("Se importarán " + parsed.months.length + " meses y " + parsed.revisions.length + " revisiones a tu cuenta, y las cifras se recalcularán desde ellos. ¿Continuar?", function(){
         /* Local primero: se ve y se recalcula al momento; la subida a la nube sale en el mismo instante */
         var keepMes = state.months.map(function(m){ return m.mes; });
-        state.config = parsed.config; state.revisions = parsed.revisions; state.months = parsed.months;
+        state.config = parsed.config; state.revisions = parsed.revisions; state.months = parsed.months; state.adelantos = parsed.adelantos || [];
         render();
         if(preview){ toast("Vista previa: datos importados sin guardar"); return; }
         var jobs = [importRemote(parsed)];
