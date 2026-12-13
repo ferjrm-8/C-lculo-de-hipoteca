@@ -100,6 +100,12 @@
   table.tbl td.num{color:var(--ink)}
   table.tbl tbody tr:last-child td{border-bottom:none}
   table.tbl tbody tr:hover td{background:rgba(255,255,255,.03)}
+  /* En la fila tocada/resaltada, la columna fija del mes conserva un fondo
+     OPACO (el tinte de resaltado ya compuesto sobre el fondo de la tabla):
+     si heredara el fondo translúcido del resaltado, los datos que pasan por
+     debajo al hacer scroll horizontal se verían a través de la celda y se
+     mezclarían con el nombre del mes, en lugar de esconderse bajo ella. */
+  table.tbl tbody tr:hover td:first-child{background:#18212e}
   table.tbl .cellbtns{display:flex;gap:6px;justify-content:flex-end}
   table.tbl .cellbtns .btn{min-height:30px;padding:3px 10px;font-size:.8rem}
   .hidden{display:none !important}
@@ -598,7 +604,16 @@ function fillConfigForm(){
       confirmar, la app las verifica con lecturas directas al servidor
       (get con source: "server": peticiones HTTPS sueltas, que sí
       atraviesan cualquier visor) y marca «Guardado · fecha y hora» en
-      cuanto el servidor tiene el dato. */
+      cuanto el servidor tiene el dato.
+   7. Si ni siquiera esas lecturas del SDK vuelven (en el visor del APK
+      pasaba exactamente eso: el dato llegaba al servidor — al refrescar,
+      todo aparecía sincronizado — pero en la sesión no regresaba ningún
+      aviso del SDK, ni pulsando «Reintentar el guardado ahora»), la misma
+      ronda de verificación lee el servidor por un canal que no usa el SDK
+      en absoluto: peticiones fetch normales a la API REST de Firestore
+      con el token de la sesión (ver restConfirm). Es la petición HTTPS
+      más básica que puede hacer un visor, así que confirma el guardado
+      aunque todo el transporte del SDK esté colgado. */
 function fmtGuardado(d){
   if(!d) return "";
   return d.toLocaleDateString("es-ES", { day:"2-digit", month:"2-digit", year:"numeric" }) + ", " +
@@ -695,7 +710,10 @@ function trackWrite(p, errMsg, rec){
    escritura ni el aviso de «sin pendientes» vuelven), esta ronda lee el
    servidor directamente cada pocos segundos y confirma cada escritura
    cuyo dato ya esté allí. Las lecturas son peticiones sueltas y no usan
-   el canal de escucha, así que no sufren ese cuelgue. */
+   el canal de escucha, así que no sufren ese cuelgue. Y si en el visor
+   tampoco vuelve ninguna lectura del SDK, la ronda confirma además por
+   la API REST de Firestore con fetch y el token de la sesión: ese canal
+   no comparte nada con el transporte del SDK (ver restConfirm). */
 function startVerifyLoop(){
   if(verifyIv) return;
   verifyIv = setInterval(verifyPending, 3500);
@@ -742,10 +760,92 @@ function checkRec(rec){
   }
   return Promise.resolve(false);
 }
+/* ============ Confirmación por la API REST de Firestore ============
+   Canal de confirmación totalmente independiente del SDK: peticiones
+   fetch normales a firestore.googleapis.com con el token de la sesión.
+   Hacen falta porque en el visor del APK del usuario el dato SÍ llega al
+   servidor (al refrescar, todo aparece sincronizado), pero ningún aviso
+   del SDK regresa en la sesión: ni la promesa de la escritura, ni el
+   «sin pendientes» del canal de escucha, ni las lecturas get del SDK.
+   Una petición fetch es la HTTPS más básica que existe — la misma con
+   la que se carga cualquier página — así que si el servidor ya tiene el
+   dato, esta lectura lo ve y el indicador pasa a «Guardado · fecha y
+   hora» sin salir de la app. */
+function restUrl(path){
+  return "https://firestore.googleapis.com/v1/projects/" + firebaseConfig.projectId +
+    "/databases/" + FIRESTORE_DB + "/documents" + path;
+}
+function restFetch(path){
+  if(!auth || !auth.currentUser || typeof fetch !== "function") return Promise.resolve(undefined);
+  return auth.currentUser.getIdToken().then(function(tok){
+    return fetch(restUrl(path), { headers: { "Authorization": "Bearer " + tok }, cache: "no-store" });
+  }).then(function(r){
+    if(r.status === 404) return null;
+    if(!r.ok) return undefined;
+    return r.json();
+  }).catch(function(){ return undefined; });
+}
+/* La API REST devuelve los valores tipados ({doubleValue}, {stringValue}…):
+   se convierten al valor JS equivalente para poder comparar con monthMatches. */
+function restVal(f){
+  if(!f) return undefined;
+  if(f.doubleValue != null) return parseFloat(f.doubleValue);
+  if(f.integerValue != null) return parseInt(f.integerValue, 10);
+  if(f.stringValue != null) return f.stringValue;
+  if(f.booleanValue != null) return f.booleanValue;
+  return undefined;
+}
+function restFields(doc){
+  var out = {}, fl = (doc && doc.fields) || {};
+  Object.keys(fl).forEach(function(k){ out[k] = restVal(fl[k]); });
+  return out;
+}
+/* Lee de una vez, por REST, el documento principal y/o la lista completa
+   de meses, y confirma cada escritura pendiente cuyo dato ya esté en el
+   servidor. Una lectura fallida (undefined) no confirma nada: la ronda
+   seguirá con las lecturas del SDK, como hasta ahora. */
+function restConfirm(){
+  if(!pendingRecs.length || !uid) return Promise.resolve();
+  var recs = pendingRecs.slice();
+  var needMain = recs.some(function(r){ return r.kind === "main" || r.kind === "import"; });
+  var needMonths = recs.some(function(r){ return r.kind === "month" || r.kind === "delmonth" || r.kind === "import"; });
+  var mainDoc, monthsById, jobs = [];
+  if(needMain) jobs.push(restFetch("/users/" + encodeURIComponent(uid)).then(function(d){
+    mainDoc = (d === undefined || d === null) ? d : restFields(d);
+  }));
+  if(needMonths) jobs.push(restFetch("/users/" + encodeURIComponent(uid) + "/meses?pageSize=400").then(function(res){
+    if(res === undefined || res === null){ monthsById = res; return; }
+    monthsById = {};
+    (res.documents || []).forEach(function(doc){
+      var parts = String(doc.name || "").split("/");
+      monthsById[parts[parts.length - 1]] = restFields(doc);
+    });
+  }));
+  return Promise.all(jobs).then(function(){
+    recs.forEach(function(rec){
+      var ok = false;
+      if(rec.kind === "month"){
+        ok = !!(monthsById && monthsById[rec.ym] && monthMatches(monthsById[rec.ym], rec.clean));
+      } else if(rec.kind === "delmonth"){
+        ok = !!(monthsById && !(rec.ym in monthsById));
+      } else if(rec.kind === "main" || rec.kind === "import"){
+        ok = !!(mainDoc && num(mainDoc.updatedAt) >= rec.updatedAt);
+        if(ok && rec.kind === "import" && rec.months && rec.months.length){
+          ok = !!monthsById && rec.months.every(function(mm){
+            return !!monthsById[mm.ym] && monthMatches(monthsById[mm.ym], mm.clean);
+          });
+        }
+      }
+      if(ok) settlePending(rec.id);
+    });
+  });
+}
 function verifyPending(){
   if(verifying || preview || !uid || !db || !pendingRecs.length) return;
   verifying = true;
-  var chain = Promise.resolve();
+  /* Primero el canal REST (fuera del SDK); después, para lo que quede sin
+     confirmar, las lecturas del SDK de siempre. */
+  var chain = restConfirm();
   pendingRecs.slice().forEach(function(rec){
     chain = chain.then(function(){ return checkRec(rec); }).then(function(ok){
       if(ok) settlePending(rec.id);
@@ -1350,6 +1450,9 @@ $("btnRetrySave").addEventListener("click", function(){
   toast("Reintentando el guardado de todos los datos…");
 });
 window.addEventListener("online", function(){ if(pendingWrites > 0) resyncAll(); });
+/* Al volver la app a primer plano se verifica al momento lo que quede sin
+   confirmar, sin esperar a la siguiente ronda del temporizador. */
+document.addEventListener("visibilitychange", function(){ if(!document.hidden && pendingWrites > 0) verifyPending(); });
 
 bootFirebase();
 checkContext();
